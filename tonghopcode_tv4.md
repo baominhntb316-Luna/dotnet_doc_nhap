@@ -1,4 +1,4 @@
-# TỔNG HỢP MÃ NGUỒN CHI TIẾT — THÀNH VIÊN 4 (DONET ACADEMY)
+﻿# TỔNG HỢP MÃ NGUỒN CHI TIẾT — THÀNH VIÊN 4 (DONET ACADEMY)
 
 > **Phạm vi:** Toàn bộ 41+ file mã nguồn thuộc Thành viên 4 (Gia sư 1-1, Lịch rảnh, Đặt lịch & Ký quỹ Escrow, Phòng học Live 1-1, Chính sách hủy động & Hoàn tiền, Đánh giá, Cộng đồng & Kiểm duyệt Admin) cùng các điểm đấu nối chéo với Thành viên 1, Thành viên 5 và lõi Hệ thống.
 > **Cấu trúc tài liệu:** Mỗi file là một phần riêng biệt ghi rõ đường dẫn hệ thống, tầng kiến trúc và khu vực chức năng; từng hàm bên trong đều phân tích **Nhiệm vụ — Input & Nguồn cấp Input (hàm/file/tầng) — Logic xử lý chi tiết — Output & Nơi nhận Output (hàm/file/tầng)**.
@@ -15,7 +15,7 @@
    - DONET_Academy.Core\Interfaces\ICommunityService.cs
    - DONET_Academy.Infrastructure\Configurations\Tv4TutoringCommunityConfiguration.cs
    - DONET_Academy.Backend\BackgroundJobs\SessionAutoCompletionService.cs
-2. **Phần 2 — Tầng Infrastructure: TutoringService (Phân tích sâu 52 hàm / 2.533 dòng)**
+2. **Phần 2 — Tầng Infrastructure: TutoringService (Phân tích sâu 55 hàm / 3.034 dòng)**
    - DONET_Academy.Infrastructure\Services\TutoringService.cs
 3. **Phần 3 — Tầng Infrastructure (Cancellation, Community) & 7 Backend API Controllers (9 file)**
    - DONET_Academy.Infrastructure\Services\CancellationService.cs
@@ -43,7 +43,7 @@
    - Areas\Student\Views\Community\{Index,Details}.cshtml
    - Areas\Admin\Views\Tutoring\{Slots,Sessions,Reviews}.cshtml
    - Areas\Admin\Views\Moderation\Index.cshtml
-6. **Phần 6 — Tầng Frontend Static JS (	v4-tutoring.js, 	v4-community.js, site.js, pi-helper.js) & Phụ lục Điểm Đấu Nối Chéo TV1/TV5/Auth**
+6. **Phần 6 — Tầng Frontend Static JS (`tv4-tutoring.js`, `tv4-community.js`, `site.js`, `api-helper.js`) & Phụ lục Điểm Đấu Nối Chéo TV1/TV2/TV3/TV5/Auth**
 
 ---
 # PHẦN 1 — TÀI LIỆU MÃ NGUỒN TV4: CORE ENTITIES, CONTRACTS, INTERFACES, EF CORE CONFIGURATION & BACKGROUND JOB
@@ -877,12 +877,12 @@
      - **Chu kỳ nghỉ (dòng 37–38):** Chờ `TimeSpan.FromSeconds(15)` với `stoppingToken`; nếu bị hủy (`OperationCanceledException`) thì `break` và kết thúc `ExecuteAsync`.
 - **(d) Output & Nơi nhận Output:**
   - Trả về `Task` cho ASP.NET Core `BackgroundService` runtime quản lý vòng đời.
-  - **Tác động đầu ra (Call Chain):** Mỗi chu kỳ 15 giây gọi trực tiếp vào `TutoringService.AutoCompleteOverdueSessionsAsync(stoppingToken)` (`DONET_Academy.Infrastructure\Services\TutoringService.cs`, dòng 1635–1884), thực thi lần lượt 5 lượt quét:
-    - **Pass 0** (`TryPromoteExpiredUnloadAsync`, dòng 1886): Xử lý đóng tab quá 10 phút (`_UNLOAD=`).
-    - **Pass 1** (`EvaluateInitial15MinNoShowForSessionAsync`, dòng 1954): Kiểm tra 3 kịch bản vắng mặt sau 15 phút đầu giờ.
-    - **Pass 1A** (`AutoRefundTeacherLeaveViolationAsync`, dòng 2182): Xử lý giáo viên rời phòng >= 30 phút trước giờ kết thúc.
-    - **Pass 1B** (`CompleteSessionInternalAsync`, dòng 1561): Tự động kết thúc & quyết toán nếu học sinh rời >= 15 phút trong khi giáo viên có mặt.
-    - **Pass 2** (`CompleteSessionInternalAsync` hoặc `AutoRefundNoShowSessionAsync`, dòng 1860–1869): Xử lý các phiên quá hạn >= `ThoiGianKetThuc + 2 giờ`.
+  - **Tác động đầu ra (Call Chain):** Mỗi chu kỳ 15 giây gọi trực tiếp vào `TutoringService.AutoCompleteOverdueSessionsAsync(stoppingToken)` (`DONET_Academy.Infrastructure\Services\TutoringService.cs`, dòng 1975–2255), thực thi lần lượt 5 lượt quét (mỗi ca được khóa bằng `TutoringConcurrencyLocks.GetBookingLock(MaDatLich)`):
+    - **Pass 0** (`TryPromoteExpiredUnloadAsync`, dòng 2257): Xử lý đóng tab quá 10 phút (`_UNLOAD=`), thu hồi điểm danh nếu unload trước `startUtc`, hoặc miễn phạt nếu sau `endUtc` / GV đạt `>= 96%`.
+    - **Pass 1** (`EvaluateInitial15MinNoShowForSessionAsync`, dòng 2407): Kiểm tra 3 kịch bản vắng mặt sau 15 phút đầu giờ (dùng `AutoRefundNoShowSessionInternalAsync` hoặc `CompleteSessionInternalAsync`).
+    - **Pass 1A** (`AutoRefundTeacherLeaveViolationInternalAsync`, dòng 2658): Xử lý giáo viên rời phòng >= 30 phút (rời trước mốc **96% thời lượng** và học sinh không rời trước).
+    - **Pass 1B** (`CompleteSessionInternalAsync(..., markStudentDropped: true)`, dòng 1883): Tự động kết thúc & quyết toán nếu học sinh rời >= 15 phút (tính từ `Max(hsLeftAt, startUtc)` sau mốc `startUtc + 15p`) trong khi giáo viên có mặt.
+    - **Pass 2** (`CompleteSessionInternalAsync` hoặc `AutoRefundNoShowSessionInternalAsync`, dòng 2236–2240): Xử lý các phiên quá hạn >= `ThoiGianKetThuc + 2 giờ`.
   - Qua các nhánh này, dữ liệu cập nhật xuống `ApplicationDbContext` (các bảng `PhienHoc1V1`, `DatLich`, `LichRanhGiaoVien`, `YeuCauHuyBuoi`), gọi sang TV5 `IWalletService` (`QuyetToanBuoiHocAsync` / `HoanTienHuyLichAsync`) và TV1 `INotificationService` / SignalR `NotificationHub`.
 
 
@@ -890,11 +890,11 @@
 
 # PHẦN 2: PHÂN TÍCH CHI TIẾT `TutoringService.cs` (TẦNG INFRASTRUCTURE)
 
-- **Đường dẫn tệp nguồn:** `D:\CODE programe\DOTNET Pj\DONET_Academy_Project\DONET_Academy.Infrastructure\Services\TutoringService.cs` (2.533 dòng)
+- **Đường dẫn tệp nguồn:** `D:\CODE programe\DOTNET Pj\DONET_Academy_Project\DONET_Academy.Infrastructure\Services\TutoringService.cs` (3.034 dòng)
 - **Namespace:** `DONET_Academy.Infrastructure.Services`
 - **Giao diện triển khai:** `DONET_Academy.Core.Interfaces.ITutoringService` (`DONET_Academy.Core/Interfaces/ITutoringService.cs`, L8–L41)
-- **Đăng ký DI:** `services.AddScoped<ITutoringService, TutoringService>();` trong `TeamModuleExtensions.AddTv4Module` (`DONET_Academy.Backend/Extensions/TeamModuleExtensions.cs`, L62)
-- **Tổng số hàm/phương thức phân tích:** **52 hàm** (1 Primary Constructor, 21 Public methods triển khai `ITutoringService`, 24 Private/Static helpers & mappers, 6 Private async business methods) + 1 cấu trúc record nội bộ `SessionSystemState`.
+- **Đăng ký DI:** `services.AddScoped<ITutoringService, TutoringService>();` trong `TeamModuleExtensions.AddTv4Module` (`DONET_Academy.Backend/Extensions/TeamModuleExtensions.cs`, L67)
+- **Tổng số hàm/phương thức phân tích:** **55 hàm** (3 helper tĩnh trong `TutoringConcurrencyLocks` + 1 Primary Constructor + 21 Public methods triển khai `ITutoringService` + 25 Private/Static helpers & mappers + 5 Private async business methods) + 1 cấu trúc record nội bộ `SessionSystemState`.
 
 ---
 
@@ -904,7 +904,7 @@
 | Tham số / Trường | Interface / Lớp | Tệp khai báo / Cài đặt thực thi | Vai trò chính trong `TutoringService` |
 |---|---|---|---|
 | `db` | `ApplicationDbContext` | `DONET_Academy.Infrastructure/Data/ApplicationDbContext.cs` | Truy vấn/cập nhật EF Core (`HoSoGiaoViens`, `GiaoVien_MonHocs`, `MonHocs`, `LichRanhGiaoViens`, `DatLichs`, `PhienHoc1V1s`, `YeuCauHuyBuois`, `ChinhSachHuys`, `ChinhSachHoaHongs`, `DanhGias`, `HoSoHocSinhs`, `KhoanTamGius`, `ViTiens`, `GiaoDichVis`) và quản lý transaction quan hệ (`BeginTransactionAsync`). |
-| `eligibilityService` | `ITeacherEligibilityService` | Interface: `DONET_Academy.Core/Interfaces/ITeacherEligibilityService.cs`<br>Impl: `DONET_Academy.Backend/Services/TeacherEligibilityService.cs` | Kiểm tra giáo viên có hồ sơ đã duyệt (`TrangThaiHoSoGiaoVien.DaDuyet`), môn học đã duyệt và tài khoản đang mở (`TrangThai == true`) thông qua `CanTeachAsync`. |
+| `eligibilityService` | `ITeacherEligibilityService` | Interface: `DONET_Academy.Core/Interfaces/ITeacherEligibilityService.cs`<br>Impl: `DONET_Academy.Backend/Services/TeacherEligibilityService.cs` | Kiểm tra giáo viên có hồ sơ đã duyệt (`TrangThaiHoSoGiaoVien.DaDuyet`), môn học đã duyệt, môn đang bật hiển thị (`MonHoc.TrangThai == true`) và tài khoản đang mở (`TaiKhoan.TrangThai == true`) thông qua `CanTeachAsync`. |
 | `walletService` | `IWalletService` | Interface: `DONET_Academy.Core/Interfaces/IWalletService.cs`<br>Impl: `DONET_Academy.Infrastructure/Services/WalletService.cs` | Thực hiện ký quỹ (`TamGiuTienDatLichAsync`), quyết toán chia doanh thu (`QuyetToanBuoiHocAsync`) và hoàn tiền hủy/vi phạm (`HoanTienHuyLichAsync`). |
 | `notificationService` | `INotificationService` | Interface: `DONET_Academy.Core/Interfaces/INotificationService.cs`<br>Impl: `DONET_Academy.Backend/Services/NotificationService.cs` | Ghi bảng `ThongBao` và đẩy realtime qua SignalR (`IHubContext<NotificationHub>` — group `NotificationHub.UserGroup(maNguoiDung)`, event `"NotificationReceived"`). |
 | `logger` | `ILogger<TutoringService>` | `Microsoft.Extensions.Logging` | Ghi log cảnh báo/lỗi (xung đột concurrency, lỗi hoàn tiền, lỗi gửi thông báo, lỗi background pass). |
@@ -919,53 +919,62 @@
 | Backend Auth (`DONET_Academy.Backend/Controllers/AuthController.cs`) | `Logout` (`POST api/auth/logout`) | `HandleUserLoggedOutAsync` |
 | Backend Worker (`DONET_Academy.Backend/BackgroundJobs/SessionAutoCompletionService.cs`) | `ExecuteAsync` (chạy định kỳ mỗi 15 giây) | `AutoCompleteOverdueSessionsAsync` |
 
-### 1.3. Cơ Chế Khóa Tĩnh & System Tags Trong `GhiChuBuoiHoc`
-- **Khóa đồng thời trong tiến trình (`static ConcurrentDictionary`):**
-  - `_sessionLocks` (`L25`): `ConcurrentDictionary<int, SemaphoreSlim>` — khóa tuần tự theo `MaPhienHoc` cho mọi thao tác đọc/ghi trạng thái phiên học (`JoinSessionAsync`, `LeaveSessionAsync`, `KeepAliveSessionAsync`, `HandleUserLoggedOutAsync`, `CompleteSessionAsync`, các Pass của `AutoCompleteOverdueSessionsAsync`).
-  - `_slotLocks` (`L26`): `ConcurrentDictionary<int, SemaphoreSlim>` — khóa tuần tự theo `MaLichRanh` cho thao tác sửa/xóa/đặt lịch (`UpdateSlotAsync`, `DeleteSlotAsync`, `BookSlotAsync`).
-- **Biểu thức chính quy & Tag trạng thái nhúng trong `PhienHoc1V1.GhiChuBuoiHoc` (`L34–L41`):**
+### 1.3. Cơ Chế Khóa Tĩnh `TutoringConcurrencyLocks` & System Tags Trong `GhiChuBuoiHoc`
+- **Khóa đồng thời trong tiến trình (`internal static class TutoringConcurrencyLocks`, `L14–L23` + `_slotLocks` `L37–L40`):**
+  - `BookingLocks` (`L16`, truy cập qua `GetBookingLock(int maDatLich)` `L20`): `ConcurrentDictionary<int, SemaphoreSlim>` — **thay thế `_sessionLocks` cũ**, khóa thống nhất theo `MaDatLich` xuyên suốt cả `TutoringService`, `CancellationService` và `CommunityService` (`ResolveReportAsync` khóa tăng dần theo `SortedSet<int>` để chống deadlock) nhằm loại bỏ race condition giữa thao tác phòng học 1-1 và duyệt hủy/khóa tài khoản.
+  - `TeacherLocks` (`L17`, truy cập qua `GetTeacherLock(int maHoSoGiaoVien)` `L21`): khóa tuần tự theo giáo viên khi `CreateSlotAsync` và `UpdateSlotAsync`.
+  - `StudentLocks` (`L18`, truy cập qua `GetStudentLock(int maHoSoHocSinh)` `L22`): khóa tuần tự theo học sinh khi `BookSlotAsync` (khóa `StudentLock -> _slotLocks` theo thứ tự cố định).
+  - `_slotLocks` (`L37`, truy cập qua `GetSlotLock(int maLichRanh)` `L39–L40`): `ConcurrentDictionary<int, SemaphoreSlim>` — khóa tuần tự theo `MaLichRanh` cho `UpdateSlotAsync`, `DeleteSlotAsync`, `BookSlotAsync`.
+  - Hằng số `UnloadGraceSeconds = 6.0` (`L36`): thời gian đệm 6 giây trước khi hiển thị cảnh báo mất kết nối từ `_UNLOAD` trong `MapSession` và `JoinSessionAsync`.
+- **Biểu thức chính quy & Tag trạng thái nhúng trong `PhienHoc1V1.GhiChuBuoiHoc` (`L42–L52`):**
   - `[SYS:HS_ROI=yyyyMMdd'T'HHmmss'Z']` (`StudentLeaveTagRegex`): thời điểm học sinh chủ động rời phòng hoặc bị nâng cấp từ unload/logout.
-  - `[SYS:GV_ROI=yyyyMMdd'T'HHmmss'Z']` (`TeacherLeaveTagRegex`): thời điểm giáo viên tạm rời phòng hoặc bị nâng cấp từ unload/logout.
+  - `[SYS:GV_ROI=yyyyMMdd'T'HHmmss'Z']` (`TeacherLeaveTagRegex`): thời điểm giáo viên tạm rời phòng, bị nâng cấp từ unload/logout, hoặc bị Admin từ chối yêu cầu hủy trong lúc ca đang diễn ra (`CancellationService.ReviewCancellationAsync`).
   - `[SYS:HS_UNLOAD=yyyyMMdd'T'HHmmss'Z']` (`StudentUnloadTagRegex`): thời điểm học sinh đóng tab/mất kết nối (`pagehide` với `mode=unload`).
   - `[SYS:GV_UNLOAD=yyyyMMdd'T'HHmmss'Z']` (`TeacherUnloadTagRegex`): thời điểm giáo viên đóng tab/mất kết nối (`pagehide` với `mode=unload`).
-  - `[SYS:HS_ABSENT=1]` (`StudentAbsentTagRegex`): đánh dấu học sinh vắng mặt (sau 10 phút đóng web chưa quay lại hoặc logout khi đang trong ca).
+  - `[SYS:HS_ALIVE=yyyyMMdd'T'HHmmss'Z']` (`StudentAliveTagRegex`): dấu vết heartbeat/join mới nhất của học sinh; giúp `LeaveSessionAsync` (`!isExplicitExit`) bỏ qua beacon `unload` cũ phát đi trước hoặc sát nhịp sống `<= 2.5 giây`.
+  - `[SYS:GV_ALIVE=yyyyMMdd'T'HHmmss'Z']` (`TeacherAliveTagRegex`): dấu vết heartbeat/join mới nhất của giáo viên (`<= 2.5 giây` bỏ qua unload cũ).
+  - `[SYS:HS_ABSENT=1]` (`StudentAbsentTagRegex`): đánh dấu học sinh vắng mặt (sau 10 phút đóng web chưa quay lại hoặc logout khi đang trong ca; được giữ lại qua `CompleteSessionInternalAsync` để chặn đánh giá).
   - `[SYS:GV_ABSENT=1]` (`TeacherAbsentTagRegex`): đánh dấu giáo viên vắng mặt (sau 10 phút đóng web chưa quay lại hoặc logout khi đang trong ca).
+  - `[SYS:HS_DROPPED=1]` (`StudentDroppedTagRegex`): đánh dấu học sinh đã rời phòng bỏ dở quá 15 phút và bị Pass 1B / Rejoin tự động kết thúc buổi học; tồn tại bền vững sau `CompleteSessionInternalAsync` để `CreateReviewAsync` chặn học sinh đánh giá sao giáo viên.
   - `[SYS:STARTED_OK=1]` (`StartedOkTagRegex`): đánh dấu đã qua kiểm tra 15 phút đầu giờ thành công (cả 2 đều có mặt).
   - `AnyLeaveTagRegex` (`\s*\[SYS:[^\]]*\]\s*`): regex loại bỏ toàn bộ system tags để trả về ghi chú sạch cho người dùng.
-- **Record nội bộ `SessionSystemState` (`L43–L50`):**
+- **Record nội bộ `SessionSystemState` (`L54–L64`):**
   ```csharp
   private sealed record SessionSystemState(
       DateTime? StudentLeaveUtc,
       DateTime? TeacherLeaveUtc,
       DateTime? StudentUnloadUtc,
       DateTime? TeacherUnloadUtc,
+      DateTime? StudentAliveUtc,
+      DateTime? TeacherAliveUtc,
       bool StudentAbsent,
       bool TeacherAbsent,
+      bool StudentDropped,
       bool StartedOk);
   ```
 
 ---
 
-## 2. Phân Tích Chi Tiết Từng Hàm (52 Hàm)
+## 2. Phân Tích Chi Tiết Từng Hàm (55 Hàm)
 
-### Nhóm A: Constructor & Semaphore Lock Helpers (`L18–L32`)
+### Nhóm A: Lock Coordinator `TutoringConcurrencyLocks`, Constructor & Slot Lock (`L14–L40`)
 
 #### Hàm 1: `TutoringService` (Primary Constructor)
 1. **Tên hàm, mức truy cập, vị trí dòng, chữ ký đầy đủ:**
    - Mức truy cập: `public` (`public sealed class TutoringService(...) : ITutoringService`)
-   - Vị trí: `L18–L23`
+   - Vị trí: `L29–L34`
    - Chữ ký:
      ```csharp
-     public TutoringService(
+     public sealed class TutoringService(
          ApplicationDbContext db,
          ITeacherEligibilityService eligibilityService,
          IWalletService walletService,
          INotificationService notificationService,
-         ILogger<TutoringService> logger)
+         ILogger<TutoringService> logger) : ITutoringService
      ```
 2. **Nhiệm vụ:** Khởi tạo thể hiện `TutoringService` (Scoped lifetime) và tiêm các dependency cốt lõi phục vụ nghiệp vụ gia sư 1-1.
 3. **Input & Nguồn cung cấp Input:**
-   - `db`, `eligibilityService`, `walletService`, `notificationService`, `logger`: do ASP.NET Core DI Container tự động resolve theo cấu hình trong `TeamModuleExtensions.AddTv4Module` (`DONET_Academy.Backend/Extensions/TeamModuleExtensions.cs`, L62), `AddTv1Module` (L23–L24) và `AddTv5Module` (L72).
+   - `db`, `eligibilityService`, `walletService`, `notificationService`, `logger`: do ASP.NET Core DI Container tự động resolve theo cấu hình trong `TeamModuleExtensions.AddTv4Module` (`DONET_Academy.Backend/Extensions/TeamModuleExtensions.cs`, L67), `AddTv1Module` và `AddTv5Module`.
 4. **Logic xử lý chi tiết:** Lưu giữ các tham chiếu primary constructor parameter trong phạm vi lớp để mọi phương thức thành viên sử dụng; không có logic xử lý thêm trong thân constructor.
 5. **Output & Nơi nhận Output:**
    - Trả về instance `ITutoringService` cho `TutoringScheduleController`, `TutoringBookingsController`, `TutoringSessionsController`, `TutoringReviewsController`, `AuthController`, và `SessionAutoCompletionService` (qua `IServiceScopeFactory`).
@@ -973,17 +982,22 @@
 
 ---
 
-#### Hàm 2: `GetSessionLock`
+#### Hàm 2: `TutoringConcurrencyLocks.GetBookingLock` / `GetTeacherLock` / `GetStudentLock`
 1. **Tên hàm, mức truy cập, vị trí dòng, chữ ký đầy đủ:**
-   - Mức truy cập: `private static`
-   - Vị trí: `L28–L29`
-   - Chữ ký: `private static SemaphoreSlim GetSessionLock(int maPhienHoc)`
-2. **Nhiệm vụ:** Lấy hoặc khởi tạo `SemaphoreSlim(1, 1)` gắn với từng `MaPhienHoc` để tuần tự hóa các thao tác thay đổi trạng thái phiên học.
+   - Lớp chứa: `internal static class TutoringConcurrencyLocks` (`L14–L23`)
+   - Mức truy cập: `public static` (trong internal class, dùng chung giữa các service trong `DONET_Academy.Infrastructure`)
+   - Vị trí & Chữ ký:
+     - `GetBookingLock`: `public static SemaphoreSlim GetBookingLock(int maDatLich)` (`L20`)
+     - `GetTeacherLock`: `public static SemaphoreSlim GetTeacherLock(int maHoSoGiaoVien)` (`L21`)
+     - `GetStudentLock`: `public static SemaphoreSlim GetStudentLock(int maHoSoHocSinh)` (`L22`)
+2. **Nhiệm vụ:** Cung cấp các khóa đồng thời `SemaphoreSlim(1, 1)` cấp toàn bộ tiến trình theo thực thể nghiệp vụ (`MaDatLich`, `MaHoSoGiaoVien`, `MaHoSoHocSinh`) để thay thế `_sessionLocks` cũ và tránh xung đột chéo giữa nhiều service.
 3. **Input & Nguồn cung cấp Input:**
-   - `maPhienHoc` (`int`): truyền từ `JoinSessionAsync` (`L1076`), `LeaveSessionAsync` (`L1244`), `KeepAliveSessionAsync` (`L1354`), `HandleUserLoggedOutAsync` (`L1417`), `CompleteSessionAsync` (`L1502`), `AutoCompleteOverdueSessionsAsync` (`L1655`, `L1694`, `L1741`, `L1786`, `L1842`).
-4. **Logic xử lý chi tiết:** Gọi `_sessionLocks.GetOrAdd(maPhienHoc, static _ => new SemaphoreSlim(1, 1))` đảm bảo mỗi phiên học chỉ có 1 luồng xử lý tại một thời điểm trong cùng process.
+   - `maDatLich` (`int`): từ `TutoringService` (`JoinSessionAsync`, `LeaveSessionAsync`, `KeepAliveSessionAsync`, `HandleUserLoggedOutAsync`, `CompleteSessionAsync`, `AutoCompleteOverdueSessionsAsync`), `CancellationService` (`RequestCancellationAsync`, `ReviewCancellationAsync`), `CommunityService` (`ResolveReportAsync` khóa nhiều booking theo thứ tự `SortedSet<int>` tăng dần).
+   - `maHoSoGiaoVien` (`int`): từ `CreateSlotAsync`, `UpdateSlotAsync`.
+   - `maHoSoHocSinh` (`int`): từ `BookSlotAsync`.
+4. **Logic xử lý chi tiết:** Truy xuất hoặc tạo mới `new SemaphoreSlim(1, 1)` qua `ConcurrentDictionary<int, SemaphoreSlim>.GetOrAdd`.
 5. **Output & Nơi nhận Output:**
-   - Trả về `SemaphoreSlim` cho các hàm gọi bên trong `TutoringService` thực hiện `WaitAsync(ct)` và `Release()`.
+   - Trả về `SemaphoreSlim` để caller thực hiện `WaitAsync(ct)` / `Release()` trong khối `try ... finally`.
    - Hàm bên ngoài được gọi: `ConcurrentDictionary<int, SemaphoreSlim>.GetOrAdd`.
 
 ---
@@ -991,11 +1005,11 @@
 #### Hàm 3: `GetSlotLock`
 1. **Tên hàm, mức truy cập, vị trí dòng, chữ ký đầy đủ:**
    - Mức truy cập: `private static`
-   - Vị trí: `L31–L32`
+   - Vị trí: `L39–L40`
    - Chữ ký: `private static SemaphoreSlim GetSlotLock(int maLichRanh)`
 2. **Nhiệm vụ:** Lấy hoặc khởi tạo `SemaphoreSlim(1, 1)` gắn với từng `MaLichRanh` để chống xung đột cập nhật/xóa/đặt lịch đồng thời.
 3. **Input & Nguồn cung cấp Input:**
-   - `maLichRanh` (`int`): truyền từ `UpdateSlotAsync` (`L478`), `DeleteSlotAsync` (`L558`), `BookSlotAsync` (`L620`).
+   - `maLichRanh` (`int`): truyền từ `UpdateSlotAsync` (`L550`, nằm bên trong `TeacherLock`), `DeleteSlotAsync` (`L622`), `BookSlotAsync` (`L694`, nằm bên trong `StudentLock`).
 4. **Logic xử lý chi tiết:** Gọi `_slotLocks.GetOrAdd(maLichRanh, static _ => new SemaphoreSlim(1, 1))`.
 5. **Output & Nơi nhận Output:**
    - Trả về `SemaphoreSlim` cho `UpdateSlotAsync`, `DeleteSlotAsync`, `BookSlotAsync`.
@@ -1003,15 +1017,15 @@
 
 ---
 
-### Nhóm B: Private Static Helpers, Timezone & System-Tag Parsers (`L52–L159`)
+### Nhóm B: Private Static Helpers, Timezone & System-Tag Parsers (`L66–L196`)
 
 #### Hàm 4: `NextRowVersion`
 1. **Tên hàm, mức truy cập, vị trí dòng, chữ ký đầy đủ:**
    - Mức truy cập: `private static`
-   - Vị trí: `L52`
+   - Vị trí: `L66`
    - Chữ ký: `private static byte[] NextRowVersion()`
 2. **Nhiệm vụ:** Sinh giá trị `RowVersion` 8 byte giả lập cho chế độ không dùng DB quan hệ (ví dụ EF Core InMemoryDemo), vì InMemory provider không tự tăng cột `rowversion`/`timestamp` như SQL Server.
-3. **Input & Nguồn cung cấp Input:** Không có tham số. Được gọi từ `CreateSlotAsync` (`L461`), `UpdateSlotAsync` (`L536`), `BookSlotAsync` (`L693`), `RollbackInMemoryBookingAsync` (`L856`), `JoinSessionAsync` (`L1208`), `CompleteSessionInternalAsync` (`L1600`), `AutoRefundNoShowSessionAsync` (`L2129`), `AutoRefundTeacherLeaveViolationAsync` (`L2314`), `CreateReviewAsync` (`L2406`).
+3. **Input & Nguồn cung cấp Input:** Không có tham số. Được gọi từ `CreateSlotAsync` (`L508`), `UpdateSlotAsync` (`L595`), `BookSlotAsync` (`L770`), `RollbackInMemoryBookingAsync` (`L938`), `JoinSessionAsync` (`L1322`), `LeaveSessionAsync` (`L1436`, `L1519`), `HandleUserLoggedOutAsync` (`L1702`, `L1732`), `CompleteSessionInternalAsync` (`L1940`), `TryPromoteExpiredUnloadAsync` (`L2355`), `AutoRefundNoShowSessionInternalAsync` (`L2604`), `AutoRefundTeacherLeaveViolationInternalAsync` (`L2807`), `CreateReviewAsync` (`L2907`).
 4. **Logic xử lý chi tiết:** Tạo `Guid.NewGuid().ToByteArray()`, lấy 8 byte đầu bằng `.Take(8).ToArray()`.
 5. **Output & Nơi nhận Output:**
    - Trả về `byte[]` dài 8 byte gán vào `LichRanhGiaoVien.RowVersion` hoặc `HoSoGiaoVien.RowVersion` khi `!db.Database.IsRelational()`.
@@ -1026,7 +1040,7 @@
    - Chữ ký: `private static DateTime AsUtc(DateTime dt)`
 2. **Nhiệm vụ:** Gắn nhãn `DateTimeKind.Utc` cho giá trị `DateTime` (giữ nguyên giá trị giờ, không cộng/trừ offset nếu đang là `Unspecified` khi đọc từ DB) để JSON serializer xuất hậu tố `Z` chuẩn ISO-8601.
 3. **Input & Nguồn cung cấp Input:**
-   - `dt` (`DateTime`): lấy từ các cột thời gian trong DB hoặc được gọi từ `AsUtc(DateTime?)` (`L58`), `MapSlot` (`L200–L201`), `MapBooking` (`L219–L222`), `MapSession` (`L257–L258`), `MapReview` (`L290`), `GetApprovedTutorsAsync` (`L360–L361`), `GetSlotForBookingAsync` (`L612`), `JoinSessionAsync` (`L1113`, `L1115`, `L1135`), `LeaveSessionAsync` (`L1276`, `L1314`), `HandleUserLoggedOutAsync` (`L1430`), `CompleteSessionAsync` (`L1529`), `AutoCompleteOverdueSessionsAsync` (`L1739`, `L1852`), `TryPromoteExpiredUnloadAsync` (`L1892`, `L1895–L1896`), `EvaluateInitial15MinNoShowForSessionAsync` (`L1966`), `AutoRefundTeacherLeaveViolationAsync` (`L2207`, `L2215–L2216`).
+   - `dt` (`DateTime`): lấy từ các cột thời gian trong DB hoặc được gọi từ `AsUtc(DateTime?)` (`L71–L72`), `Overlaps` (`L76–L77`), `MapSlot` (`L237–L238`), `MapBooking` (`L256–L259`), `MapSession` (`L294–L300`), `MapReview` (`L327`, `L331`), `GetApprovedTutorsAsync` (`L400–L401`), `GetSlotForBookingAsync` (`L668`, `L682`), `BookSlotAsync` (`L718`), `JoinSessionAsync` (`L1213–L1272`), `LeaveSessionAsync` (`L1384–L1483`), `HandleUserLoggedOutAsync` (`L1671`, `L1680`), `CompleteSessionAsync` (`L1852`), `AutoCompleteOverdueSessionsAsync` (`L2087–L2223`), `TryPromoteExpiredUnloadAsync` (`L2263–L2270`), `EvaluateInitial15MinNoShowForSessionAsync` (`L2420–L2434`), `AutoRefundTeacherLeaveViolationInternalAsync` (`L2684`, `L2701`, `L2709`).
 4. **Logic xử lý chi tiết:** Nếu `dt.Kind == DateTimeKind.Utc` thì trả về `dt`; ngược lại gọi `DateTime.SpecifyKind(dt, DateTimeKind.Utc)`.
 5. **Output & Nơi nhận Output:**
    - Trả về `DateTime` có `Kind == DateTimeKind.Utc` cho các phép so sánh thời gian UTC và các mapper DTO.
@@ -1046,6 +1060,18 @@
 5. **Output & Nơi nhận Output:**
    - Trả về `DateTime?` có `Kind == DateTimeKind.Utc` hoặc `null` cho `SessionDto` và `ReviewDto`.
    - Hàm bên ngoài được gọi: `AsUtc(DateTime)` (nội bộ).
+
+---
+
+#### Hàm 6B: `GetRequiredCompletionUtc`
+1. **Tên hàm, mức truy cập, vị trí dòng, chữ ký đầy đủ:**
+   - Mức truy cập: `private static`
+   - Vị trí: `L74–L79`
+   - Chữ ký: `private static DateTime GetRequiredCompletionUtc(DateTime startUtc, DateTime endUtc)`
+2. **Nhiệm vụ:** Tính mốc thời gian đạt tối thiểu **96% thời lượng** buổi học (`start + Math.Ceiling((end - start).Ticks * 0.96)`), dùng thống nhất cho điều kiện cho phép kết thúc buổi dạy và ngưỡng miễn phạt 30 phút rời phòng của giáo viên (`CRITICAL-1`).
+3. **Input & Nguồn cung cấp Input:** `startUtc`, `endUtc` (`DateTime`) từ `JoinSessionAsync`, `LeaveSessionAsync`, `HandleUserLoggedOutAsync`, `CompleteSessionAsync`, `TryPromoteExpiredUnloadAsync`, `AutoRefundTeacherLeaveViolationInternalAsync`.
+4. **Logic xử lý chi tiết:** Chuẩn hóa qua `AsUtc(startUtc)` và `AsUtc(endUtc)`, cộng `TimeSpan.FromTicks((long)Math.Ceiling((end - start).Ticks * 0.96))`.
+5. **Output & Nơi nhận Output:** `DateTime` (UTC).
 
 ---
 
@@ -1092,7 +1118,7 @@
    - Chữ ký: `private static DateTime? ParseTeacherLeaveTime(string? note)`
 2. **Nhiệm vụ:** Lấy mốc thời gian UTC giáo viên tạm rời phòng từ tag `[SYS:GV_ROI=...]`.
 3. **Input & Nguồn cung cấp Input:**
-   - `note` (`string?`): `PhienHoc1V1.GhiChuBuoiHoc`, gọi từ `CompleteSessionAsync` (`L1537`), `AutoCompleteOverdueSessionsAsync` (`L1737` Pass 1A, `L1780` Pass 1B), `AutoRefundTeacherLeaveViolationAsync` (`L2195`).
+   - `note` (`string?`): `PhienHoc1V1.GhiChuBuoiHoc`, gọi từ `CompleteSessionAsync` (`L1860`) và `AutoCompleteOverdueSessionsAsync` Pass 1A (`L2084`). (Hàm `AutoRefundTeacherLeaveViolationInternalAsync` đã chuyển sang đọc `ParseSystemState` từ `L100` để kiểm tra đồng thời cả `TeacherLeaveUtc` lẫn `StudentLeaveUtc`).
 4. **Logic xử lý chi tiết:** Ủy quyền `ParseLeaveTag(note, TeacherLeaveTagRegex)`.
 5. **Output & Nơi nhận Output:**
    - Trả về `DateTime?` (UTC) cho các hàm kiểm tra vi phạm/trạng thái rời phòng của giáo viên.
@@ -1103,16 +1129,16 @@
 #### Hàm 10: `ParseSystemState`
 1. **Tên hàm, mức truy cập, vị trí dòng, chữ ký đầy đủ:**
    - Mức truy cập: `private static`
-   - Vị trí: `L79–L86`
+   - Vị trí: `L100–L110`
    - Chữ ký: `private static SessionSystemState ParseSystemState(string? note)`
-2. **Nhiệm vụ:** Giải mã toàn bộ các system tags trong `PhienHoc1V1.GhiChuBuoiHoc` thành đối tượng `SessionSystemState`.
+2. **Nhiệm vụ:** Giải mã toàn bộ 10 trường system tags trong `PhienHoc1V1.GhiChuBuoiHoc` thành đối tượng `SessionSystemState`.
 3. **Input & Nguồn cung cấp Input:**
-   - `note` (`string?`): `PhienHoc1V1.GhiChuBuoiHoc`, gọi từ `WithLeaveTags` (`L129`), `MapSession` (`L240`), `JoinSessionAsync` (`L1128`), `LeaveSessionAsync` (`L1266`), `KeepAliveSessionAsync` (`L1370`), `HandleUserLoggedOutAsync` (`L1439`), `AutoCompleteOverdueSessionsAsync` (`L1796`, `L1854`), `TryPromoteExpiredUnloadAsync` (`L1890`), `EvaluateInitial15MinNoShowForSessionAsync` (`L1969`), `AutoRefundNoShowSessionAsync` (`L2019`).
+   - `note` (`string?`): `PhienHoc1V1.GhiChuBuoiHoc`, gọi từ `WithLeaveTags`, `MapSession`, `JoinSessionAsync`, `LeaveSessionAsync`, `KeepAliveSessionAsync`, `HandleUserLoggedOutAsync`, `CompleteSessionInternalAsync`, `AutoCompleteOverdueSessionsAsync`, `TryPromoteExpiredUnloadAsync`, `EvaluateInitial15MinNoShowForSessionAsync`, `AutoRefundNoShowSessionInternalAsync`, `AutoRefundTeacherLeaveViolationInternalAsync`, `CreateReviewAsync`.
 4. **Logic xử lý chi tiết:**
-   - Parse 4 mốc thời gian bằng `ParseLeaveTag` cho `StudentLeaveTagRegex`, `TeacherLeaveTagRegex`, `StudentUnloadTagRegex`, `TeacherUnloadTagRegex`.
-   - Kiểm tra sự tồn tại của `[SYS:HS_ABSENT=1]`, `[SYS:GV_ABSENT=1]`, `[SYS:STARTED_OK=1]` bằng `Regex.IsMatch` nếu `note` không rỗng/khoảng trắng.
+   - Parse 6 mốc thời gian bằng `ParseLeaveTag` cho `StudentLeaveTagRegex`, `TeacherLeaveTagRegex`, `StudentUnloadTagRegex`, `TeacherUnloadTagRegex`, `StudentAliveTagRegex`, `TeacherAliveTagRegex`.
+   - Kiểm tra sự tồn tại của `[SYS:HS_ABSENT=1]`, `[SYS:GV_ABSENT=1]`, `[SYS:HS_DROPPED=1]`, `[SYS:STARTED_OK=1]` bằng `Regex.IsMatch` nếu `note` không rỗng/khoảng trắng.
 5. **Output & Nơi nhận Output:**
-   - Trả về `SessionSystemState` cho các luồng xử lý phòng học và mapper `MapSession`.
+   - Trả về `SessionSystemState` cho các luồng xử lý phòng học, kiểm tra quyền đánh giá và mapper `MapSession`.
    - Hàm bên ngoài được gọi: `ParseLeaveTag` (nội bộ), `Regex.IsMatch`.
 
 ---
@@ -1124,7 +1150,7 @@
    - Chữ ký: `private static string? StripSystemTags(string? note)`
 2. **Nhiệm vụ:** Loại bỏ toàn bộ tag `[SYS:...]` khỏi `GhiChuBuoiHoc` để lấy phần ghi chú thuần do người dùng/hệ thống hiển thị.
 3. **Input & Nguồn cung cấp Input:**
-   - `note` (`string?`): `PhienHoc1V1.GhiChuBuoiHoc`, gọi từ `WithSystemState` (`L97`), `MapSession` (`L248`), `GetSessionByIdAsync` (`L1063`), `JoinSessionAsync` (`L1086`), `CompleteSessionInternalAsync` (`L1594`), `AutoRefundNoShowSessionAsync` (`L2133`), `AutoRefundTeacherLeaveViolationAsync` (`L2317`).
+   - `note` (`string?`): `PhienHoc1V1.GhiChuBuoiHoc`, gọi từ `WithSystemState` (`L121`), `MapSession` (`L285`), `GetSessionByIdAsync` (`L1145`), `JoinSessionAsync` (`L1172`), `CompleteSessionInternalAsync` (`L1921`), `AutoRefundNoShowSessionInternalAsync` (`L2608`), `AutoRefundTeacherLeaveViolationInternalAsync` (`L2810`).
 4. **Logic xử lý chi tiết:**
    - Nếu `string.IsNullOrWhiteSpace(note)` trả về `null`.
    - Thay thế mọi chuỗi khớp `AnyLeaveTagRegex` bằng `" "` rồi `.Trim()`.
@@ -1138,23 +1164,30 @@
 #### Hàm 12: `WithSystemState`
 1. **Tên hàm, mức truy cập, vị trí dòng, chữ ký đầy đủ:**
    - Mức truy cập: `private static`
-   - Vị trí: `L95–L125`
+   - Vị trí: `L119–L155`
    - Chữ ký: `private static string? WithSystemState(string? note, SessionSystemState state)`
 2. **Nhiệm vụ:** Tuần tự hóa lại `SessionSystemState` thành các tag `[SYS:...]` và ghép với phần ghi chú sạch hiện có, đảm bảo tổng độ dài không vượt quá giới hạn cột `500` ký tự của `PhienHoc1V1.GhiChuBuoiHoc`.
 3. **Input & Nguồn cung cấp Input:**
-   - `note` (`string?`): ghi chú hiện tại của phiên học.
-   - `state` (`SessionSystemState`): trạng thái mới cần ghi.
-   - Nguồn gọi: `WithLeaveTags` (`L130`), `JoinSessionAsync` (`L1157`, `L1192`), `LeaveSessionAsync` (`L1282`, `L1292`, `L1320`, `L1330`), `KeepAliveSessionAsync` (`L1379`), `HandleUserLoggedOutAsync` (`L1445`, `L1467`), `TryPromoteExpiredUnloadAsync` (`L1931`), `EvaluateInitial15MinNoShowForSessionAsync` (`L1977`).
+   - `note` (`string?`), `state` (`SessionSystemState`), gọi từ `WithLeaveTags`, `JoinSessionAsync`, `LeaveSessionAsync`, `KeepAliveSessionAsync`, `HandleUserLoggedOutAsync`, `CompleteSessionInternalAsync`, `TryPromoteExpiredUnloadAsync`, `EvaluateInitial15MinNoShowForSessionAsync`, `AutoRefundTeacherLeaveViolationInternalAsync`.
 4. **Logic xử lý chi tiết:**
    - Gọi `StripSystemTags(note)` để lấy `clean`.
-   - Khởi tạo `List<string>(7)` và lần lượt thêm tag nếu có giá trị (chuyển các mốc thời gian sang UTC format `yyyyMMdd'T'HHmmss'Z'`): `HS_ROI`, `GV_ROI`, `HS_UNLOAD`, `GV_UNLOAD`, `HS_ABSENT=1`, `GV_ABSENT=1`, `STARTED_OK=1`.
-   - Nếu `tags.Count == 0` trả về `clean`.
-   - Nối `tagBlock = string.Join(" ", tags)`. Nếu `clean` rỗng trả về `tagBlock`.
-   - Giới hạn `const int maxLen = 500;`: tính `maxCleanLen = maxLen - 1 - tagBlock.Length`. Nếu `clean.Length > maxCleanLen`, cắt bớt `clean` về tối đa `Math.Max(0, maxCleanLen)` ký tự và `.TrimEnd()`.
-   - Trả về `tagBlock` nếu `clean` sau cắt bị rỗng, ngược lại trả về `"{clean} {tagBlock}"`.
+   - Khởi tạo `List<string>(10)` và lần lượt thêm tag nếu có giá trị (chuyển các mốc thời gian sang UTC format `yyyyMMdd'T'HHmmss'Z'`): `HS_ROI`, `GV_ROI`, `HS_UNLOAD`, `GV_UNLOAD`, `HS_ALIVE`, `GV_ALIVE`, `HS_ABSENT=1`, `GV_ABSENT=1`, `HS_DROPPED=1`, `STARTED_OK=1`.
+   - Nếu `tags.Count == 0` trả về `clean`; ngược lại ghép với `clean` trong giới hạn `500` ký tự.
 5. **Output & Nơi nhận Output:**
    - Trả về `string?` (<= 500 ký tự) gán trực tiếp vào `session.GhiChuBuoiHoc` trước `db.SaveChangesAsync`.
    - Hàm bên ngoài được gọi: `StripSystemTags` (nội bộ).
+
+---
+
+#### Hàm 12B: `GetBookingIdBySessionAsync`
+1. **Tên hàm, mức truy cập, vị trí dòng, chữ ký đầy đủ:**
+   - Mức truy cập: `private`
+   - Vị trí: `L157–L162`
+   - Chữ ký: `private Task<int?> GetBookingIdBySessionAsync(int maPhienHoc, CancellationToken ct)`
+2. **Nhiệm vụ:** Tra cứu nhanh `MaDatLich` tương ứng của một `MaPhienHoc` (`AsNoTracking`) để lấy khóa `TutoringConcurrencyLocks.GetBookingLock(maDatLich)` trước khi thao tác trạng thái phiên học.
+3. **Input & Nguồn cung cấp Input:** `maPhienHoc` (`int`), `ct` từ `JoinSessionAsync` (`L1158`), `LeaveSessionAsync` (`L1358`), `KeepAliveSessionAsync` (`L1582`), `CompleteSessionAsync` (`L1821`).
+4. **Logic xử lý chi tiết:** `db.PhienHoc1V1s.AsNoTracking().Where(p => p.MaPhienHoc == maPhienHoc).Select(p => (int?)p.MaDatLich).FirstOrDefaultAsync(ct)`.
+5. **Output & Nơi nhận Output:** `Task<int?>` (`null` -> các hàm gọi trả `404`).
 
 ---
 
@@ -1236,7 +1269,7 @@
 
 ---
 
-### Nhóm C: Private Async Helpers & DTO Mappers (`L161–L295`)
+### Nhóm C: Private Async Helpers & DTO Mappers (`L198–L332`)
 
 #### Hàm 18: `GetActiveCommissionRateAsync`
 1. **Tên hàm, mức truy cập, vị trí dòng, chữ ký đầy đủ:**
@@ -1279,7 +1312,7 @@
    - Chữ ký: `private async Task SafeNotifyAsync(int maNguoiDung, string tieuDe, string noiDung)`
 2. **Nhiệm vụ:** Gửi thông báo qua `INotificationService` theo cơ chế fail-safe (bắt mọi `Exception` và ghi `LogWarning`) để lỗi thông báo/SignalR không làm hỏng hoặc rollback giao dịch nghiệp vụ chính.
 3. **Input & Nguồn cung cấp Input:**
-   - `maNguoiDung` (`int`), `tieuDe` (`string`), `noiDung` (`string`): truyền từ `BookSlotAsync` (`L743`, `L748`), `JoinSessionAsync` (`L1218`, `L1226`), `LeaveSessionAsync` (`L1298`, `L1336`), `HandleUserLoggedOutAsync` (`L1457`, `L1479`), `CompleteSessionInternalAsync` (`L1612`, `L1618`), `TryPromoteExpiredUnloadAsync` (`L1939`, `L1946`), `AutoRefundNoShowSessionAsync` (`L2144`, `L2150`, `L2159`, `L2165`), `AutoRefundTeacherLeaveViolationAsync` (`L2330`, `L2336`), `CreateReviewAsync` (`L2475`).
+   - `maNguoiDung` (`int`), `tieuDe` (`string`), `noiDung` (`string`): truyền từ `BookSlotAsync` (`L820`, `L825`), `JoinSessionAsync` (`L1332`, `L1340`), `LeaveSessionAsync` (`L1445`, `L1467`, `L1528`, `L1564`), `HandleUserLoggedOutAsync` (`L1711`, `L1741`, `L1766`, `L1798`), `CompleteSessionInternalAsync` (`L1952`, `L1958`), `TryPromoteExpiredUnloadAsync` (`L2366`, `L2373`, `L2386`, `L2399`), `AutoRefundNoShowSessionInternalAsync` (`L2619`, `L2625`, `L2634`, `L2640`), `AutoRefundTeacherLeaveViolationInternalAsync` (`L2823`, `L2829`), `CreateReviewAsync` (`L2976`).
 4. **Logic xử lý chi tiết:** Bọc `await notificationService.TaoThongBaoAsync(maNguoiDung, tieuDe, noiDung);` trong khối `try-catch(Exception ex)` và ghi `logger.LogWarning(...)` nếu xảy ra lỗi.
 5. **Output & Nơi nhận Output:**
    - Trả về `Task` (void async).
@@ -1320,15 +1353,15 @@
 #### Hàm 23: `MapSession`
 1. **Tên hàm, mức truy cập, vị trí dòng, chữ ký đầy đủ:**
    - Mức truy cập: `private static`
-   - Vị trí: `L236–L277`
+   - Vị trí: `L273–L314`
    - Chữ ký: `private static SessionDto MapSession(PhienHoc1V1 p, double activePlatformRate = 0.20)`
-2. **Nhiệm vụ:** Ánh xạ entity `PhienHoc1V1` sang `SessionDto`, đồng thời tính toán trạng thái rời phòng, tạm mất kết nối (>= 6 giây kể từ `_UNLOAD`), ghi chú sạch và tỉ lệ sàn.
+2. **Nhiệm vụ:** Ánh xạ entity `PhienHoc1V1` sang `SessionDto`, đồng thời tính toán trạng thái rời phòng, tạm mất kết nối (>= `UnloadGraceSeconds` = `6.0` giây kể từ `_UNLOAD`), ghi chú sạch và tỉ lệ sàn.
 3. **Input & Nguồn cung cấp Input:**
-   - `p` (`PhienHoc1V1`), `activePlatformRate` (`double`): gọi từ `GetMySessionsAsync` (`L910`), `GetAdminSessionsAsync` (`L1040`), `GetSessionByIdAsync` (`L1071`), `JoinSessionAsync` (`L1106`, `L1234`), `LeaveSessionAsync` (`L1277`, `L1286`, `L1305`, `L1315`, `L1324`, `L1343`), `KeepAliveSessionAsync` (`L1385`), `CompleteSessionInternalAsync` (`L1624`).
+   - `p` (`PhienHoc1V1`), `activePlatformRate` (`double`): gọi từ `GetMySessionsAsync`, `GetAdminSessionsAsync`, `GetSessionByIdAsync`, `JoinSessionAsync`, `LeaveSessionAsync`, `KeepAliveSessionAsync`, `CompleteSessionInternalAsync`.
 4. **Logic xử lý chi tiết:**
    - Giải mã `state = ParseSystemState(p.GhiChuBuoiHoc)`.
    - Lấy `now = DateTime.UtcNow`.
-   - Tính `hsDisconnected = !state.StudentLeaveUtc.HasValue && state.StudentUnloadUtc.HasValue && (now - state.StudentUnloadUtc.Value).TotalSeconds >= 6;` (tạo khoảng đệm 6 giây khi F5/reload trang để không báo nhầm mất kết nối).
+   - Tính `hsDisconnected = !state.StudentLeaveUtc.HasValue && state.StudentUnloadUtc.HasValue && (now - state.StudentUnloadUtc.Value).TotalSeconds >= UnloadGraceSeconds;` (hằng số `6.0` giây tránh báo nhầm mất kết nối khi F5/reload).
    - Tính `gvDisconnected` tương tự với `TeacherLeaveUtc` và `TeacherUnloadUtc`.
    - Làm sạch ghi chú bằng `StripSystemTags(p.GhiChuBuoiHoc)`.
    - Ánh xạ toàn bộ các trường vào `SessionDto`.
@@ -1352,12 +1385,12 @@
    - Hàm bên ngoài được gọi: `AsUtc` (nội bộ).
 
 ---
-### Nhóm D: Module 5 — Tìm Gia Sư, Quản Lý Lịch Rảnh & Đặt Lịch Ký Quỹ (`L297–L865`)
+### Nhóm D: Module 5 — Tìm Gia Sư, Quản Lý Lịch Rảnh & Đặt Lịch Ký Quỹ (`L334–L947`)
 
 #### Hàm 25: `GetApprovedTutorsAsync`
 1. **Tên hàm, mức truy cập, vị trí dòng, chữ ký đầy đủ:**
    - Mức truy cập: `public` (triển khai `ITutoringService.GetApprovedTutorsAsync`)
-   - Vị trí: `L297–L395`
+   - Vị trí: `L334–L435`
    - Chữ ký:
      ```csharp
      public async Task<List<TutorListItemDto>> GetApprovedTutorsAsync(
@@ -1366,21 +1399,16 @@
          decimal? maxPrice = null,
          CancellationToken ct = default)
      ```
-2. **Nhiệm vụ:** Truy vấn danh sách gia sư đã được Admin duyệt, tài khoản đang mở, kèm các môn được phép dạy, số lượt đánh giá, điểm trung bình và các khung giờ rảnh khả dụng ở tương lai; hỗ trợ lọc theo môn, từ khóa tìm kiếm và mức giá tối đa.
+2. **Nhiệm vụ:** Truy vấn danh sách gia sư đã được Admin duyệt, tài khoản đang mở, kèm các môn được phép dạy (còn đang mở hiển thị `MonHoc.TrangThai == true`), số lượt đánh giá, điểm trung bình và các khung giờ rảnh khả dụng ở tương lai; hỗ trợ lọc theo môn, từ khóa tìm kiếm và mức giá tối đa.
 3. **Input & Nguồn cung cấp Input:**
-   - `maMonHoc` (`int?`), `search` (`string?`), `maxPrice` (`decimal?`), `ct` (`CancellationToken`): từ `TutoringScheduleController.GetTutors` (`GET api/tutoring/tutors`, `AllowAnonymous`, `DONET_Academy.Backend/Controllers/Tv4/TutoringScheduleController.cs`, L14–L19), được gọi bởi BFF `Student/TutorsController.Index` (`DONET_Academy.Web/Areas/Student/Controllers/TutorsController.cs`, L23).
+   - `maMonHoc` (`int?`), `search` (`string?`), `maxPrice` (`decimal?`), `ct` (`CancellationToken`): từ `TutoringScheduleController.GetTutors` (`GET api/tutoring/tutors`, `AllowAnonymous`, `DONET_Academy.Backend/Controllers/Tv4/TutoringScheduleController.cs`, L14–L19), được gọi bởi BFF `Student/TutorsController.Index` (`DONET_Academy.Web/Areas/Student/Controllers/TutorsController.cs`, L26).
 4. **Logic xử lý chi tiết:**
-   - Truy vấn `db.HoSoGiaoViens.AsNoTracking()` lọc `TrangThaiDuyet == DaDuyet`, `NguoiDung != null`, `TaiKhoan != null && TaiKhoan.TrangThai == true`; Include `LichRanhGiaoViens` thỏa `TrangThai == Trong && ThoiGianBatDau > now` và `MonHoc`.
-   - Tải bảng tra cứu `subjectMap` từ `db.MonHocs`, danh sách `GiaoVien_MonHocs` đã duyệt cho các `teacherIds`, và đếm số lượng `DanhGias` nhóm theo `MaHoSoGiaoVien` (`reviewCounts`).
-   - Duyệt từng giáo viên:
-     - Nếu lọc `maMonHoc` mà giáo viên không có môn đó được duyệt -> bỏ qua.
-     - Nếu có `keyword` (`search?.Trim()`): kiểm tra khớp không phân biệt hoa thường trên `HoTen`, `GioiThieu`, hoặc tên môn đã duyệt -> không khớp thì bỏ qua.
-     - Lọc `availableSlots` theo `TrangThai == Trong`, `ThoiGianBatDau > now`, `maMonHoc`, `maxPrice`, sắp xếp tăng dần theo `ThoiGianBatDau` và map thành `SlotDto`.
-     - Nếu lọc `maxPrice`: nếu giáo viên không có `availableSlots` nào phù hợp VÀ cũng không có môn đã duyệt nào có `GiaTienMoiGio <= maxPrice` -> bỏ qua.
-     - Tính `ratingAvg = reviewCount == 0 ? 0.0 : Math.Round(g.DanhGiaTB, 2);`.
-   - Sắp xếp kết quả cuối cùng: ưu tiên có đánh giá (`TongDanhGia > 0 ? 1 : 0`), sau đó `DanhGiaTB` giảm dần, `TongDanhGia` giảm dần, `SoNamKinhNghiem` giảm dần.
+   - Truy vấn `db.HoSoGiaoViens.AsNoTracking()` lọc `TrangThaiDuyet == DaDuyet`, `NguoiDung != null`, `TaiKhoan != null && TaiKhoan.TrangThai == true`; Include `LichRanhGiaoViens` thỏa `TrangThai == Trong && ThoiGianBatDau > now && MonHoc != null && MonHoc.TrangThai` và `MonHoc`.
+   - Tải bảng tra cứu `subjectMap` từ `db.MonHocs`, danh sách `GiaoVien_MonHocs` đã duyệt **và có môn đang bật (`gm.MonHoc != null && gm.MonHoc.TrangThai`)**, cùng số lượng `DanhGias` nhóm theo `MaHoSoGiaoVien` (`reviewCounts`).
+   - Duyệt từng giáo viên: lọc `maMonHoc`, `keyword`, và lọc `availableSlots` theo `TrangThai == Trong`, `ThoiGianBatDau > now`, `MonHoc != null && MonHoc.TrangThai`, `maMonHoc`, `maxPrice`. Nếu lọc `maxPrice` mà không có slot lẫn môn nào `<= maxPrice` thì bỏ qua. Tính `ratingAvg = reviewCount == 0 ? 0.0 : Math.Round(g.DanhGiaTB, 2);`.
+   - Sắp xếp kết quả: ưu tiên có đánh giá (`TongDanhGia > 0`), `DanhGiaTB` giảm dần, `TongDanhGia` giảm dần, `SoNamKinhNghiem` giảm dần.
 5. **Output & Nơi nhận Output:**
-   - Trả về `List<TutorListItemDto>` về `TutoringScheduleController.GetTutors` (HTTP 200 OK JSON) -> `Student/TutorsController.Index` render danh sách gia sư tại `Areas/Student/Views/Tutors/Index.cshtml`.
+   - Trả về `List<TutorListItemDto>` về `TutoringScheduleController.GetTutors` -> `Student/TutorsController.Index` -> `Areas/Student/Views/Tutors/Index.cshtml`.
    - Hàm bên ngoài được gọi: EF Core `ToListAsync`, `ToDictionaryAsync` trên `db.HoSoGiaoViens`, `db.MonHocs`, `db.GiaoVien_MonHocs`, `db.DanhGias`; các hàm nội bộ `AsUtc`, `EncodeRowVersion`.
 
 ---
@@ -1388,15 +1416,15 @@
 #### Hàm 26: `GetTeacherScheduleAsync`
 1. **Tên hàm, mức truy cập, vị trí dòng, chữ ký đầy đủ:**
    - Mức truy cập: `public` (triển khai `ITutoringService.GetTeacherScheduleAsync`)
-   - Vị trí: `L397–L427`
+   - Vị trí: `L437–L467`
    - Chữ ký: `public async Task<TeacherSchedulePageDto> GetTeacherScheduleAsync(int maHoSoGiaoVien, CancellationToken ct = default)`
-2. **Nhiệm vụ:** Lấy toàn bộ lịch rảnh đã tạo của giáo viên (kèm tên học sinh nếu đã có người đặt) và danh sách môn học giáo viên đã được Admin duyệt để render màn hình quản lý lịch dạy.
+2. **Nhiệm vụ:** Lấy toàn bộ lịch rảnh đã tạo của giáo viên (kèm tên học sinh nếu đã có người đặt) và danh sách môn học giáo viên đã được Admin duyệt **(chỉ lấy môn đang bật `m.TrangThai == true`)** để render màn hình quản lý lịch dạy.
 3. **Input & Nguồn cung cấp Input:**
-   - `maHoSoGiaoVien` (`int`), `ct` (`CancellationToken`): lấy từ `currentUser.GetCurrentTeacherId()` trong `TutoringScheduleController.GetMySchedule` (`GET api/tutoring/schedule/my`, `[Authorize(Roles = Tv1Roles.Teacher)]`, L21–L23), do BFF `Teacher/ScheduleController.Index` (`DONET_Academy.Web/Areas/Teacher/Controllers/ScheduleController.cs`, L16) gọi.
+   - `maHoSoGiaoVien` (`int`), `ct`: lấy từ `currentUser.GetCurrentTeacherId()` trong `TutoringScheduleController.GetMySchedule` (`GET api/tutoring/schedule/my`), do BFF `Teacher/ScheduleController.Index` gọi.
 4. **Logic xử lý chi tiết:**
-   - Truy vấn `db.LichRanhGiaoViens.AsNoTracking()` theo `MaHoSoGiaoVien`, Include `MonHoc`, `HoSoGiaoVien.NguoiDung`, `DatLichs.HoSoHocSinh.NguoiDung`, sắp xếp giảm dần theo `ThoiGianBatDau`.
-   - Truy vấn `approvedSubjectIds` từ `db.GiaoVien_MonHocs` (`TrangThaiDuyet == DaDuyet`), rồi map sang `List<LookupDto>` từ `db.MonHocs`.
-   - Map từng slot bằng `MapSlot(s, bookedStudent)` với `bookedStudent = s.DatLichs.FirstOrDefault()?.HoSoHocSinh?.NguoiDung?.HoTen`.
+   - Truy vấn `db.LichRanhGiaoViens.AsNoTracking()` theo `MaHoSoGiaoVien` (kèm `DatLichs.HoSoHocSinh.NguoiDung`), sắp xếp giảm dần theo `ThoiGianBatDau`.
+   - Truy vấn `approvedSubjectIds` từ `db.GiaoVien_MonHocs` (`TrangThaiDuyet == DaDuyet`), rồi lọc `db.MonHocs` với `approvedSubjectIds.Contains(m.MaMonHoc) && m.TrangThai`.
+   - Map từng slot bằng `MapSlot(s, bookedStudent)`.
 5. **Output & Nơi nhận Output:**
    - Trả về `TeacherSchedulePageDto(slotDtos, approvedSubjects)` về `TutoringScheduleController.GetMySchedule` -> `Teacher/ScheduleController.Index` -> `Areas/Teacher/Views/Schedule/Index.cshtml`.
    - Hàm bên ngoài được gọi: EF Core `ToListAsync` trên `db.LichRanhGiaoViens`, `db.GiaoVien_MonHocs`, `db.MonHocs`; hàm nội bộ `MapSlot`.
@@ -1406,126 +1434,92 @@
 #### Hàm 27: `CreateSlotAsync`
 1. **Tên hàm, mức truy cập, vị trí dòng, chữ ký đầy đủ:**
    - Mức truy cập: `public` (triển khai `ITutoringService.CreateSlotAsync`)
-   - Vị trí: `L429–L474`
+   - Vị trí: `L469–L526`
    - Chữ ký: `public async Task<Tv4ServiceResult<SlotDto>> CreateSlotAsync(int maHoSoGiaoVien, CreateSlotRequest request, CancellationToken ct = default)`
-2. **Nhiệm vụ:** Tạo mới một khung giờ rảnh dạy 1-1 cho giáo viên sau khi kiểm tra điều kiện giảng dạy, hợp lệ thời gian (múi giờ VN -> UTC) và chống trùng lịch.
+2. **Nhiệm vụ:** Tạo mới một khung giờ rảnh dạy 1-1 cho giáo viên sau khi kiểm tra học phí nguyên `[50.000đ..100.000.000đ]`, thời gian hợp lệ và chống trùng lịch dưới khóa `TeacherLock`.
 3. **Input & Nguồn cung cấp Input:**
-   - `maHoSoGiaoVien` (`int`), `request` (`CreateSlotRequest`), `ct`: từ `TutoringScheduleController.CreateSlot` (`POST api/tutoring/schedule`, L35–L40), nguồn từ form `Teacher/ScheduleController.Create` (`DONET_Academy.Web/Areas/Teacher/Controllers/ScheduleController.cs`, L24–L33).
+   - `maHoSoGiaoVien` (`int`), `request` (`CreateSlotRequest`), `ct`: từ `TutoringScheduleController.CreateSlot` (`POST api/tutoring/schedule`), nguồn từ form `Teacher/ScheduleController.Create`.
 4. **Logic xử lý chi tiết:**
-   - Gọi `eligibilityService.CanTeachAsync(maHoSoGiaoVien, request.MaMonHoc, ct)`; nếu `false` -> trả về `403`.
+   - Kiểm tra `request.GiaTien`: phải là số nguyên trong `[50000m, 100000000m]` (`request.GiaTien == decimal.Truncate(request.GiaTien)`), sai -> `400`.
    - Chuẩn hóa `start = NormalizeToUtc(request.ThoiGianBatDau)` và `end = NormalizeToUtc(request.ThoiGianKetThuc)`.
    - Kiểm tra biên thời gian:
-     - `start <= DateTime.UtcNow.AddMinutes(10)` -> `400` (phải sau hiện tại > 10 phút).
-     - `end <= start.AddMinutes(29)` -> `400` (tối thiểu 30 phút).
-     - `(end - start).TotalMinutes > 480` -> `400` (tối đa 8 giờ = 480 phút).
-   - Kiểm tra trùng lịch trong `db.LichRanhGiaoViens`: `MaHoSoGiaoVien == maHoSoGiaoVien && TrangThai != DaHuy && ThoiGianBatDau < end && ThoiGianKetThuc > start`. Nếu trùng -> `409`.
-   - Khởi tạo `LichRanhGiaoVien` với `TrangThai = TrangThaiLichRanh.Trong`, `RowVersion = db.Database.IsRelational() ? null : NextRowVersion()`.
-   - Lưu DB (`SaveChangesAsync(ct)`), nạp lại `loaded` (`AsNoTracking` + `Include` `MonHoc`, `HoSoGiaoVien.NguoiDung`).
+     - `start <= DateTime.UtcNow.AddMinutes(10)` -> `400`.
+     - `(end - start).TotalMinutes < 30` -> `400` (tối thiểu 30 phút chính xác theo hiệu thời gian).
+     - `(end - start).TotalMinutes > 480` -> `400` (tối đa 480 phút).
+   - Lấy khóa `teacherLock = TutoringConcurrencyLocks.GetTeacherLock(maHoSoGiaoVien)` (`WaitAsync`/`Release`):
+     - Kiểm tra `eligibilityService.CanTeachAsync(maHoSoGiaoVien, request.MaMonHoc, ct)` (bao gồm cả `MonHoc.TrangThai == true`); nếu `false` -> `403`.
+     - Kiểm tra trùng lịch trong `db.LichRanhGiaoViens` (`MaHoSoGiaoVien`, `TrangThai != DaHuy`, giao thoa `[start, end]`); trùng -> `409`.
+     - Khởi tạo `LichRanhGiaoVien` (`TrangThai = Trong`, `RowVersion`), `SaveChangesAsync(ct)` và trả `201`.
 5. **Output & Nơi nhận Output:**
-   - Trả về `Tv4ServiceResult<SlotDto>` với StatusCode `201` (nếu thành công) hoặc `400`/`403`/`409` về `TutoringScheduleController.CreateSlot` -> `Teacher/ScheduleController.Create`.
-   - Hàm bên ngoài được gọi: `ITeacherEligibilityService.CanTeachAsync` (`DONET_Academy.Backend/Services/TeacherEligibilityService.cs`, L10–L24), `db.LichRanhGiaoViens.AnyAsync/Add/FirstAsync`, `db.SaveChangesAsync`; nội bộ `NormalizeToUtc`, `NextRowVersion`, `MapSlot`.
+   - `Tv4ServiceResult<SlotDto>` (`201` hoặc `400`/`403`/`409`) về `TutoringScheduleController.CreateSlot` -> `Teacher/ScheduleController.Create`.
+   - Hàm bên ngoài được gọi: `ITeacherEligibilityService.CanTeachAsync`, `db.LichRanhGiaoViens`, `db.SaveChangesAsync`; nội bộ `TutoringConcurrencyLocks.GetTeacherLock`, `NormalizeToUtc`, `NextRowVersion`, `MapSlot`.
 
 ---
 
 #### Hàm 28: `UpdateSlotAsync`
 1. **Tên hàm, mức truy cập, vị trí dòng, chữ ký đầy đủ:**
    - Mức truy cập: `public` (triển khai `ITutoringService.UpdateSlotAsync`)
-   - Vị trí: `L476–L554`
+   - Vị trí: `L528–L618`
    - Chữ ký: `public async Task<Tv4ServiceResult<SlotDto>> UpdateSlotAsync(int maHoSoGiaoVien, int maLichRanh, UpdateSlotRequest request, CancellationToken ct = default)`
-2. **Nhiệm vụ:** Cập nhật thông tin khung giờ rảnh đang `Trong`, có bảo vệ đồng thời bằng `_slotLocks` và Optimistic Concurrency (`RowVersion`).
+2. **Nhiệm vụ:** Cập nhật thông tin khung giờ rảnh đang `Trong`, bảo vệ đồng thời bằng thứ tự khóa `TeacherLock -> _slotLocks` và Optimistic Concurrency (`RowVersion`).
 3. **Input & Nguồn cung cấp Input:**
-   - `maHoSoGiaoVien` (`int`), `maLichRanh` (`int`), `request` (`UpdateSlotRequest`), `ct`: từ `TutoringScheduleController.UpdateSlot` (`PUT api/tutoring/schedule/{id}`, L42–L47), nguồn từ `Teacher/ScheduleController.Update` (`DONET_Academy.Web/Areas/Teacher/Controllers/ScheduleController.cs`, L36–L45).
+   - `maHoSoGiaoVien` (`int`), `maLichRanh` (`int`), `request` (`UpdateSlotRequest`), `ct`: từ `TutoringScheduleController.UpdateSlot`, nguồn từ `Teacher/ScheduleController.Update`.
 4. **Logic xử lý chi tiết:**
-   - Lấy `slotLock = GetSlotLock(maLichRanh)` và `await slotLock.WaitAsync(ct)` (đảm bảo `Release()` trong `finally`).
-   - Tìm `slot` theo `maLichRanh` (Include `MonHoc`, `HoSoGiaoVien.NguoiDung`):
-     - Không thấy -> `404`.
-     - `slot.MaHoSoGiaoVien != maHoSoGiaoVien` -> `403`.
-     - `slot.TrangThai != TrangThaiLichRanh.Trong` -> `409`.
-   - Kiểm tra `eligibilityService.CanTeachAsync(maHoSoGiaoVien, request.MaMonHoc, ct)` -> `403` nếu false.
-   - Kiểm tra Optimistic Concurrency (`RowVersion`):
-     - Nếu `slot.RowVersion` có dữ liệu mà `request.RowVersionBase64` rỗng -> `400`.
-     - Decode Base64 `request.RowVersionBase64` (catch lỗi format -> `400`).
-     - So sánh `slot.RowVersion.SequenceEqual(providedVersion)`: khác -> `409`.
-     - Nếu `db.Database.IsRelational()`: gán `db.Entry(slot).Property(x => x.RowVersion).OriginalValue = providedVersion;`.
-   - Chuẩn hóa thời gian `NormalizeToUtc`, kiểm tra `> now + 10m`, `>= 30m`, `<= 480m`, và không trùng lịch với các slot khác (`MaLichRanh != maLichRanh && TrangThai != DaHuy`).
-   - Cập nhật `MaMonHoc`, `ThoiGianBatDau`, `ThoiGianKetThuc`, `GiaTien` (và `NextRowVersion()` nếu non-relational).
-   - Gọi `db.SaveChangesAsync(ct)` trong `try-catch (DbUpdateConcurrencyException)` -> nếu đụng độ trả `409`.
-   - Nạp lại `MonHoc` qua `db.Entry(slot).Reference(x => x.MonHoc).LoadAsync(ct)`.
+   - Kiểm tra sớm `GiaTien` nguyên `[50.000..100.000.000]`, `start > now + 10m`, `(end - start).TotalMinutes` trong `[30, 480]` -> sai trả `400`.
+   - Khóa `teacherLock = TutoringConcurrencyLocks.GetTeacherLock(maHoSoGiaoVien)`, bên trong khóa tiếp `slotLock = GetSlotLock(maLichRanh)` (release theo thứ tự ngược trong `finally`):
+     - Tìm `slot` theo `maLichRanh`: không thấy (`404`), khác giáo viên (`403`), khác `Trong` (`409`).
+     - Kiểm tra `eligibilityService.CanTeachAsync(maHoSoGiaoVien, request.MaMonHoc, ct)` -> `403` nếu false (chặn đổi sang môn đã ẩn).
+     - Kiểm tra `RowVersionBase64`, kiểm tra trùng lịch với slot khác (`409`), cập nhật `MaMonHoc`, `ThoiGianBatDau`, `ThoiGianKetThuc`, `GiaTien`, `SaveChangesAsync` (bắt `DbUpdateConcurrencyException` -> `409`).
 5. **Output & Nơi nhận Output:**
-   - Trả về `Tv4ServiceResult<SlotDto>` (`200` hoặc `400/403/404/409`) về `TutoringScheduleController.UpdateSlot` -> `Teacher/ScheduleController.Update`.
-   - Hàm bên ngoài được gọi: `ITeacherEligibilityService.CanTeachAsync`, `db.LichRanhGiaoViens.FirstOrDefaultAsync/AnyAsync`, `db.SaveChangesAsync`, `db.Entry(...).Reference(...).LoadAsync`; nội bộ `GetSlotLock`, `NormalizeToUtc`, `NextRowVersion`, `MapSlot`.
+   - `Tv4ServiceResult<SlotDto>` (`200` hoặc `400/403/404/409`) về `TutoringScheduleController.UpdateSlot` -> `Teacher/ScheduleController.Update`.
+   - Hàm bên ngoài được gọi: `ITeacherEligibilityService.CanTeachAsync`, `db.LichRanhGiaoViens`, `db.SaveChangesAsync`; nội bộ `TutoringConcurrencyLocks.GetTeacherLock`, `GetSlotLock`, `NormalizeToUtc`, `NextRowVersion`, `MapSlot`.
 
 ---
 
 #### Hàm 29: `DeleteSlotAsync`
 1. **Tên hàm, mức truy cập, vị trí dòng, chữ ký đầy đủ:**
    - Mức truy cập: `public` (triển khai `ITutoringService.DeleteSlotAsync`)
-   - Vị trí: `L556–L590`
+   - Vị trí: `L620–L654`
    - Chữ ký: `public async Task<Tv4ServiceResult<bool>> DeleteSlotAsync(int maHoSoGiaoVien, int maLichRanh, CancellationToken ct = default)`
 2. **Nhiệm vụ:** Xóa khung giờ rảnh của giáo viên khi chưa có học sinh đặt và vẫn ở trạng thái `Trong`.
 3. **Input & Nguồn cung cấp Input:**
-   - `maHoSoGiaoVien`, `maLichRanh`, `ct`: từ `TutoringScheduleController.DeleteSlot` (`DELETE api/tutoring/schedule/{id}`, L49–L54), nguồn từ `Teacher/ScheduleController.Delete` (`DONET_Academy.Web/Areas/Teacher/Controllers/ScheduleController.cs`, L48–L54).
-4. **Logic xử lý chi tiết:**
-   - Khóa `slotLock = GetSlotLock(maLichRanh)`.
-   - Tìm `slot` trong `db.LichRanhGiaoViens`: không thấy -> `404`; khác chủ -> `403`.
-   - Kiểm tra `await db.DatLichs.AnyAsync(d => d.MaLichRanh == maLichRanh, ct)` -> nếu có trả `409`.
-   - Kiểm tra `slot.TrangThai != TrangThaiLichRanh.Trong` -> trả `409`.
-   - Gọi `db.LichRanhGiaoViens.Remove(slot)` và `await db.SaveChangesAsync(ct)`; bắt `DbUpdateConcurrencyException` và `DbUpdateException` -> đều trả `409`.
-5. **Output & Nơi nhận Output:**
-   - Trả về `Tv4ServiceResult<bool>` (`true` / `false`) về `TutoringScheduleController.DeleteSlot` -> `Teacher/ScheduleController.Delete`.
-   - Hàm bên ngoài được gọi: `db.LichRanhGiaoViens.FirstOrDefaultAsync/Remove`, `db.DatLichs.AnyAsync`, `db.SaveChangesAsync`; nội bộ `GetSlotLock`.
+   - `maHoSoGiaoVien`, `maLichRanh`, `ct`: từ `TutoringScheduleController.DeleteSlot` -> `Teacher/ScheduleController.Delete`.
+4. **Logic xử lý chi tiết:** Giữ nguyên cơ chế khóa `GetSlotLock(maLichRanh)`, kiểm tra `404`/`403`, kiểm tra `DatLichs.AnyAsync` và `TrangThai != Trong` (`409`), `Remove` và `SaveChangesAsync`.
+5. **Output & Nơi nhận Output:** `Tv4ServiceResult<bool>` về `TutoringScheduleController.DeleteSlot`.
 
 ---
 
 #### Hàm 30: `GetSlotForBookingAsync`
 1. **Tên hàm, mức truy cập, vị trí dòng, chữ ký đầy đủ:**
    - Mức truy cập: `public` (triển khai `ITutoringService.GetSlotForBookingAsync`)
-   - Vị trí: `L592–L616`
+   - Vị trí: `L656–L686`
    - Chữ ký: `public async Task<Tv4ServiceResult<BookingConfirmDto>> GetSlotForBookingAsync(int maLichRanh, CancellationToken ct = default)`
-2. **Nhiệm vụ:** Lấy thông tin chi tiết khung giờ học cùng chính sách hủy buổi đang hiệu lực để học sinh xem trước tại màn hình xác nhận đặt lịch.
+2. **Nhiệm vụ:** Lấy thông tin chi tiết khung giờ học cùng chính sách hủy buổi đang hiệu lực cho màn hình xác nhận đặt lịch, đồng thời chặn ngay nếu slot đã quá giờ bắt đầu, môn bị Admin tạm ngưng hoặc giáo viên hết điều kiện dạy.
 3. **Input & Nguồn cung cấp Input:**
-   - `maLichRanh` (`int`), `ct`: từ `TutoringBookingsController.GetSlotForBooking` (`GET api/tutoring/bookings/slot/{slotId}`, `[Authorize(Roles = Tv1Roles.Student)]`, `DONET_Academy.Backend/Controllers/Tv4/TutoringBookingsController.cs`, L33–L38), nguồn từ `Student/TutorsController.Book` (`DONET_Academy.Web/Areas/Student/Controllers/TutorsController.cs`, L51–L60).
+   - `maLichRanh` (`int`), `ct`: từ `TutoringBookingsController.GetSlotForBooking` -> `Student/TutorsController.Book`.
 4. **Logic xử lý chi tiết:**
-   - Nạp `slot` (`AsNoTracking`, Include `MonHoc`, `HoSoGiaoVien.NguoiDung`). Không thấy -> `404`; `slot.TrangThai != TrangThaiLichRanh.Trong` -> `409`.
-   - Truy vấn `ChinhSachHuys` (`TrangThai == true`, sắp xếp giảm dần theo `HieuLucTu`); nếu không có bản ghi thì fallback chính sách mặc định (`"Hủy trước 48 giờ hoàn 100%"`, `48`, `1.0`).
-5. **Output & Nơi nhận Output:**
-   - Trả về `Tv4ServiceResult<BookingConfirmDto>` về `TutoringBookingsController.GetSlotForBooking` -> `Student/TutorsController.Book` -> `Areas/Student/Views/Tutors/Book.cshtml`.
-   - Hàm bên ngoài được gọi: EF Core `FirstOrDefaultAsync` trên `db.LichRanhGiaoViens`, `db.ChinhSachHuys`; nội bộ `AsUtc`, `MapSlot`.
+   - Nạp `slot` (`AsNoTracking`, Include `MonHoc`, `HoSoGiaoVien.NguoiDung`). Không thấy -> `404`; `slot.TrangThai != Trong` -> `409`.
+   - Kiểm tra bổ sung: `AsUtc(slot.ThoiGianBatDau) <= DateTime.UtcNow` -> `400`; `slot.MonHoc == null || !slot.MonHoc.TrangThai` -> `400`; `!await eligibilityService.CanTeachAsync(slot.MaHoSoGiaoVien, slot.MaMonHoc, ct)` -> `400`.
+   - Lấy `ChinhSachHuys` đang hiệu lực (fallback chính sách mặc định 48h/100%).
+5. **Output & Nơi nhận Output:** `Tv4ServiceResult<BookingConfirmDto>` về `TutoringBookingsController.GetSlotForBooking` -> `Student/TutorsController.Book` -> `Book.cshtml`.
 
 ---
 
 #### Hàm 31: `BookSlotAsync`
 1. **Tên hàm, mức truy cập, vị trí dòng, chữ ký đầy đủ:**
    - Mức truy cập: `public` (triển khai `ITutoringService.BookSlotAsync`)
-   - Vị trí: `L618–L791`
+   - Vị trí: `L688–L873`
    - Chữ ký: `public async Task<Tv4ServiceResult<BookingDto>> BookSlotAsync(int maHoSoHocSinh, CreateBookingRequest request, CancellationToken ct = default)`
-2. **Nhiệm vụ:** Thực hiện đặt lịch học 1-1 nguyên tử (atomic): kiểm tra hợp lệ & chống trùng lịch, khóa slot bằng Optimistic Concurrency (`RowVersion`), tạo bản ghi `DatLich`, gọi `IWalletService` ký quỹ (escrow) học phí từ ví học sinh, sinh phòng học trực tuyến `PhienHoc1V1` và gửi thông báo cho cả hai phía.
+2. **Nhiệm vụ:** Thực hiện đặt lịch học 1-1 nguyên tử (atomic) dưới chuỗi khóa `StudentLock -> _slotLocks` để vừa chống 2 học sinh đặt cùng một slot, vừa chống 1 học sinh gửi 2 request song song gây đặt lịch trùng giờ hoặc rút ví vượt số dư.
 3. **Input & Nguồn cung cấp Input:**
-   - `maHoSoHocSinh` (`int`), `request` (`CreateBookingRequest`), `ct`: từ `TutoringBookingsController.BookSlot` (`POST api/tutoring/bookings`, L40–L45), nguồn từ `Student/TutorsController.ConfirmBook` (`DONET_Academy.Web/Areas/Student/Controllers/TutorsController.cs`, L63–L74).
+   - `maHoSoHocSinh` (`int`), `request` (`CreateBookingRequest`), `ct`: từ `TutoringBookingsController.BookSlot` -> `Student/TutorsController.ConfirmBook`.
 4. **Logic xử lý chi tiết:**
-   - Khóa `slotLock = GetSlotLock(request.MaLichRanh)`.
-   - Kiểm tra tồn tại `student` (`HoSoHocSinhs` Include `NguoiDung`) -> `404`.
-   - Nạp `slot` (`LichRanhGiaoViens` Include `MonHoc`, `HoSoGiaoVien.NguoiDung`) -> `404`.
-   - Chống tự đặt: `slot.HoSoGiaoVien?.MaNguoiDung == student.MaNguoiDung` -> `400`.
-   - Kiểm tra trạng thái & lịch sử đặt: `slot.TrangThai != Trong || db.DatLichs.AnyAsync(d => d.MaLichRanh == slot.MaLichRanh)` -> `409`.
-   - Kiểm tra quá giờ: `slot.ThoiGianBatDau <= DateTime.UtcNow` -> `400`.
-   - Kiểm tra trùng lịch của chính học sinh (`DatLichs` khác `DaHuy` giao thoa thời gian với `slot`) -> `409`.
-   - Kiểm tra `eligibilityService.CanTeachAsync(slot.MaHoSoGiaoVien, slot.MaMonHoc, ct)` -> `400` nếu false.
-   - Kiểm tra `RowVersion`: thiếu token -> `400`, decode lỗi -> `400`, mismatch -> `409`, gắn `OriginalValue` nếu relational.
-   - Lấy `activePolicy` từ `db.ChinhSachHuys`.
-   - Mở `tx = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;`.
-   - Trong `try`:
-     1. Chuyển `slot.TrangThai = TrangThaiLichRanh.DaDat` (cập nhật `NextRowVersion()` nếu non-relational).
-     2. Tạo `datLich` (`TrangThai = TrangThaiDatLich.DaDat`, `GiaTien = slot.GiaTien`, `MaChinhSachHuy = activePolicy?.MaChinhSachHuy`), gọi `SaveChangesAsync(ct)` -> `bookingSaved = true`.
-     3. Gọi `walletService.TamGiuTienDatLichAsync(maHoSoHocSinh, datLich.MaDatLich, slot.GiaTien, ct)`. Nếu `!escrowResult.Success`: rollback (`tx.RollbackAsync` hoặc `RollbackInMemoryBookingAsync`), trả `400` với `escrowResult.Message`. Nếu thành công -> `escrowCreated = true`.
-     4. Sinh mã phòng `DONET-{MaDatLich}-{6 ký tự Guid}` và tạo `PhienHoc1V1` (`TrangThai = ChuaDienRa`, `DaHoanThanhNghiemThu = false`), `SaveChangesAsync(ct)` để lấy `session.MaPhienHoc`, rồi gán `session.LinkPhongHoc = $"/Classroom/Room/{session.MaPhienHoc}"` và `SaveChangesAsync(ct)`.
-     5. `tx.CommitAsync(ct)` nếu có transaction.
-     6. Quy đổi `vnStart = slot.ThoiGianBatDau.AddHours(7)`, tính `buoiStart = BuoiTrongNgay(vnStart)` và gọi `SafeNotifyAsync` gửi thông báo cho cả học sinh và giáo viên.
-     7. Load lại `DatLich` (`AsNoTracking` + đủ Include) và trả `201`.
-   - `catch`: bắt `DbUpdateConcurrencyException` (`409`), `DbUpdateException` (`409`), `Exception` (`500`) — mỗi nhánh đều rollback `tx` (hoặc gọi `RollbackInMemoryBookingAsync` nếu InMemory).
+   - Khóa `studentLock = TutoringConcurrencyLocks.GetStudentLock(maHoSoHocSinh)`, bên trong khóa tiếp `slotLock = GetSlotLock(request.MaLichRanh)`:
+     - Kiểm tra `student` (`404`), `slot` (`404`), chống tự đặt (`400`), `slot.TrangThai != Trong || DatLichs.AnyAsync` (`409`), `AsUtc(slot.ThoiGianBatDau) <= DateTime.UtcNow` (`400`), **`slot.MonHoc == null || !slot.MonHoc.TrangThai`** (`400`), trùng lịch học sinh (`409`), `eligibilityService.CanTeachAsync` (`400`), `RowVersion` (`400`/`409`).
+     - Mở transaction `tx`, chuyển `slot.TrangThai = DaDat`, tạo `DatLich`, gọi `walletService.TamGiuTienDatLichAsync`, tạo `PhienHoc1V1`, commit, gửi thông báo tới HS/GV và trả `201`. (Lỗi -> rollback transaction hoặc `RollbackInMemoryBookingAsync`).
 5. **Output & Nơi nhận Output:**
-   - Trả về `Tv4ServiceResult<BookingDto>` (`201` hoặc `400/404/409/500`) về `TutoringBookingsController.BookSlot` -> `Student/TutorsController.ConfirmBook`.
-   - Hàm bên ngoài được gọi: `ITeacherEligibilityService.CanTeachAsync`, `IWalletService.TamGiuTienDatLichAsync` (`DONET_Academy.Infrastructure/Services/WalletService.cs`, L282–L352), `INotificationService.TaoThongBaoAsync` (qua `SafeNotifyAsync`), `db.Database.BeginTransactionAsync`, `db.SaveChangesAsync`; nội bộ `GetSlotLock`, `NextRowVersion`, `RollbackInMemoryBookingAsync`, `BuoiTrongNgay`, `SafeNotifyAsync`, `MapBooking`.
+   - `Tv4ServiceResult<BookingDto>` (`201` hoặc `400/404/409/500`) về `TutoringBookingsController.BookSlot` -> `Student/TutorsController.ConfirmBook`.
+   - Hàm bên ngoài được gọi: `ITeacherEligibilityService.CanTeachAsync`, `IWalletService.TamGiuTienDatLichAsync`, `INotificationService.TaoThongBaoAsync`, `db.Database.BeginTransactionAsync`, `db.SaveChangesAsync`; nội bộ `TutoringConcurrencyLocks.GetStudentLock`, `GetSlotLock`, `RollbackInMemoryBookingAsync`, `MapBooking`.
 
 ---
 
@@ -1694,221 +1688,190 @@
    - Hàm bên ngoài được gọi: EF Core `FirstOrDefaultAsync` trên `db.PhienHoc1V1s`; nội bộ `StripSystemTags`, `GetActiveCommissionRateAsync`, `MapSession`.
 
 ---
-### Nhóm F: Module 6 — Phòng Học Live 1-1, Điểm Danh, KeepAlive, Logout & Bộ Máy Tự Động Xử Lý (`L1074–L2350`)
+### Nhóm F: Module 6 — Phòng Học Live 1-1, Điểm Danh, KeepAlive, Logout & Bộ Máy Tự Động Xử Lý (`L1156–L2843`)
 
 #### Hàm 39: `JoinSessionAsync`
 1. **Tên hàm, mức truy cập, vị trí dòng, chữ ký đầy đủ:**
    - Mức truy cập: `public` (triển khai `ITutoringService.JoinSessionAsync`)
-   - Vị trí: `L1074–L1240`
+   - Vị trí: `L1156–L1354`
    - Chữ ký: `public async Task<Tv4ServiceResult<SessionDto>> JoinSessionAsync(int maNguoiDung, string role, int maPhienHoc, CancellationToken ct = default)`
-2. **Nhiệm vụ:** Ghi nhận điểm danh vào phòng học trực tuyến 1-1 cho học sinh hoặc giáo viên (hoặc quay lại phòng sau khi tạm rời/mất kết nối/đóng web), đồng thời thực thi ngay các quy tắc phòng học (khung mở phòng -15p/+2h, hết hạn unload, vắng mặt 15 phút đầu giờ, quá hạn rời phòng 15p của HS hoặc 30p của GV).
+2. **Nhiệm vụ:** Ghi nhận điểm danh vào phòng học/phòng chờ 1-1 cho học sinh hoặc giáo viên (hoặc quay lại phòng), thực thi ngay các quy tắc phòng học: khóa theo `MaDatLich`, chống học sinh trục lợi yêu cầu hủy sát giờ (`CRITICAL-3`), bảo vệ 96% & khi HS rời trước cho giáo viên (`CRITICAL-1`/`HIGH-2`), đánh dấu `HS_DROPPED=1` nếu HS rời bỏ dở (`CRITICAL-2`/`UX-LOGIC-3`), và cập nhật dấu vết heartbeat `AliveUtc = now`.
 3. **Input & Nguồn cung cấp Input:**
-   - `maNguoiDung`, `role`, `maPhienHoc`, `ct`: từ `TutoringSessionsController.JoinSession` (`POST api/tutoring/sessions/{id}/join`, L41–L46), được gọi bởi `ClassroomController.Room` (`L47` cho HS, `L78` cho GV) và `ClassroomController.Rejoin` (`L193`, `DONET_Academy.Web/Controllers/ClassroomController.cs`).
+   - `maNguoiDung`, `role`, `maPhienHoc`, `ct`: từ `TutoringSessionsController.JoinSession` (`POST api/tutoring/sessions/{id}/join`), được gọi bởi `ClassroomController.Room` và `ClassroomController.Rejoin`.
 4. **Logic xử lý chi tiết:**
-   - Khóa `gate = GetSessionLock(maPhienHoc)`.
-   - Gọi `LoadSessionForProcessingAsync(maPhienHoc, ct)`:
-     - Null -> `404`.
-     - `DatLich.TrangThai == DaHuy` -> `400` kèm lý do đã strip tags.
-     - Kiểm tra quyền `isStudent`, `isTeacher`, `role == Admin`: không thuộc phòng -> `403`.
-     - Nếu `role == Admin && !isStudent && !isTeacher` -> `403` (Admin chỉ giám sát, không điểm danh).
-     - Nếu có `YeuCauHuyBuoi.TrangThai == ChoDuyet` -> `409`.
-     - Nếu `session.DaHoanThanhNghiemThu` -> trả `200 Ok` kèm `MapSession`.
-   - Kiểm tra khung thời gian phòng học (`slot != null`):
-     - `now < AsUtc(slot.ThoiGianBatDau).AddMinutes(-15)` -> `400` (chỉ mở điểm danh trước 15 phút).
-     - `now > AsUtc(slot.ThoiGianKetThuc).AddHours(2)` -> `400` (đã quá thời gian diễn ra).
-   - Gọi `TryPromoteExpiredUnloadAsync(session, now, ct)` để nâng cấp nếu trước đó đóng web > 10 phút.
-   - Nếu chưa có yêu cầu hủy hoặc yêu cầu hủy bị `TuChoi`: gọi `EvaluateInitial15MinNoShowForSessionAsync(session, now, ct)`; nếu `noShow.Handled == true` -> trả `409` kèm thông báo xử lý vắng mặt đầu giờ.
+   - Gọi `GetBookingIdBySessionAsync(maPhienHoc, ct)` -> null trả `404`; khóa `gate = TutoringConcurrencyLocks.GetBookingLock(maDatLich.Value)`.
+   - Gọi `LoadSessionForProcessingAsync(maPhienHoc, ct)`: kiểm tra `404`, `DaHuy` (`400`), quyền (`403`), Admin chỉ xem (`403`).
+   - **Yêu cầu hủy `ChoDuyet` (`CRITICAL-3`):** Nếu `YeuCauHuyBuoi.TrangThai == ChoDuyet`:
+     - Chặn `409` đối với Học sinh hoặc Admin, **NGOẠI TRỪ** trường hợp `isTeacher && !isStudent && YeuCauHuyBuoi.MaNguoiDungHuy == studentUserIdCheck` (`allowTeacherJoinDespiteStudentCancel`) — cho phép Giáo viên vẫn vào phòng dạy để tránh bị học sinh gửi hủy sát giờ làm kẹt điểm danh và trục lợi hoàn 100%.
+   - Nếu `session.DaHoanThanhNghiemThu` -> trả `200 Ok` kèm `MapSession`.
+   - Kiểm tra khung thời gian phòng học (`slot != null`): `now < start - 15p` (`400`), `now > end + 2h` (`400`).
+   - Gọi `TryPromoteExpiredUnloadAsync(session, now, ct)` và `EvaluateInitial15MinNoShowForSessionAsync(session, now, ct)` (`handled` -> `409`).
    - Đọc `state = ParseSystemState(session.GhiChuBuoiHoc)`:
      - **Nhánh Giáo viên (`isTeacher`):**
-       - Nếu có `state.TeacherLeaveUtc`: kiểm tra `leftBeforeEnd = (slot == null || AsUtc(TeacherLeaveUtc) < AsUtc(ThoiGianKetThuc))`; nếu `leftBeforeEnd && (now - TeacherLeaveUtc).TotalMinutes >= 30` -> gọi `AutoRefundTeacherLeaveViolationAsync(session.MaPhienHoc, state.TeacherLeaveUtc.Value, ct)`. Nếu vi phạm đã xử lý -> trả `409`. Ngược lại đánh dấu `hadSignificantLeave = true`.
-       - Hoặc nếu `TeacherAbsent` hoặc `(TeacherUnloadUtc có giá trị && elapsed >= 6 giây)` -> `hadSignificantLeave = true`.
-       - Xóa các cờ rời phòng/unload/vắng mặt của giáo viên trong `state` và lưu vào `session.GhiChuBuoiHoc`.
+       - Nếu có `TeacherLeaveUtc`: tính `requiredAt = GetRequiredCompletionUtc(...)`, `leftBeforeRequired = !requiredAt.HasValue || gvLeftUtc < requiredAt.Value`, `studentLeftEarlier = state.StudentLeaveUtc.HasValue && AsUtc(StudentLeaveUtc) <= gvLeftUtc`. Chỉ khi `leftBeforeRequired && !studentLeftEarlier && (now - gvLeftUtc).TotalMinutes >= 30` mới gọi `AutoRefundTeacherLeaveViolationInternalAsync` (vi phạm -> `409`). Ngược lại -> `hadSignificantLeave = true`.
+       - Hoặc nếu `TeacherAbsent` hoặc `(TeacherUnloadUtc && elapsed >= UnloadGraceSeconds)` -> `hadSignificantLeave = true`.
+       - Xóa `TeacherLeaveUtc`, `TeacherUnloadUtc`, `TeacherAbsent` và gắn **`TeacherAliveUtc = now`**.
      - **Nhánh Học sinh (`isStudent`):**
-       - Nếu có `state.StudentLeaveUtc` và `(now - StudentLeaveUtc).TotalMinutes >= 15` VÀ giáo viên đã điểm danh mà chưa rời phòng (`session.GioVaoGiaoVien.HasValue && !state.TeacherLeaveUtc.HasValue`) -> gọi `CompleteSessionInternalAsync` để tự động kết thúc & quyết toán cho giáo viên, rồi trả `409` cho học sinh. Ngược lại `hadSignificantLeave = true`.
-       - Hoặc nếu `StudentAbsent` hoặc `(StudentUnloadUtc có giá trị && elapsed >= 6 giây)` -> `hadSignificantLeave = true`.
-       - Xóa các cờ rời phòng/unload/vắng mặt của học sinh trong `state` và lưu vào `session.GhiChuBuoiHoc`.
-   - Ghi nhận giờ vào lần đầu: `GioVaoHocSinh ??= now` (nếu HS), `GioVaoGiaoVien ??= now` (nếu GV), `ThoiGianVaoThucTe ??= now`.
-   - Chuyển trạng thái: `session.TrangThai = DangDienRa`, `DatLich.TrangThai = DangDienRa`, `slot.TrangThai = DangHoc` (kèm `NextRowVersion()` nếu non-relational), gọi `db.SaveChangesAsync(ct)`.
-   - Gửi thông báo qua `SafeNotifyAsync` cho đối phương nếu là lần vào đầu tiên hoặc quay lại sau khi vắng/rời phòng đáng kể (`hadSignificantLeave`).
+       - Nếu có `StudentLeaveUtc`: tính `effectiveLeaveStart = hsLeftUtc < startUtc ? startUtc : hsLeftUtc`; nếu `(now >= startUtc + 15p) && (now - effectiveLeaveStart).TotalMinutes >= 15` VÀ giáo viên đang có mặt (`GioVaoGiaoVien.HasValue && !state.TeacherLeaveUtc.HasValue && !state.TeacherAbsent`) -> gọi `CompleteSessionInternalAsync(session, ..., ct, markStudentDropped: true)` (gắn `HS_DROPPED=1` và trả `409`). Ngược lại -> `hadSignificantLeave = true`.
+       - Hoặc nếu `StudentAbsent` hoặc `(StudentUnloadUtc && elapsed >= UnloadGraceSeconds)` -> `hadSignificantLeave = true`.
+       - Xóa `StudentLeaveUtc`, `StudentUnloadUtc`, `StudentAbsent` và gắn **`StudentAliveUtc = now`**.
+   - Ghi nhận giờ vào lần đầu: `GioVaoHocSinh ??= now`, `GioVaoGiaoVien ??= now`, `ThoiGianVaoThucTe ??= now`; chuyển trạng thái `DangDienRa`/`DangHoc` và `SaveChangesAsync(ct)`; gửi thông báo qua `SafeNotifyAsync`.
 5. **Output & Nơi nhận Output:**
    - Trả về `Tv4ServiceResult<SessionDto>` (`200` hoặc `400/403/404/409`) về `TutoringSessionsController.JoinSession` -> `ClassroomController.Room` / `Rejoin`.
-   - Hàm bên ngoài được gọi: `INotificationService.TaoThongBaoAsync` (qua `SafeNotifyAsync`), `db.SaveChangesAsync`; nội bộ `GetSessionLock`, `LoadSessionForProcessingAsync`, `StripSystemTags`, `GetActiveCommissionRateAsync`, `MapSession`, `AsUtc`, `TryPromoteExpiredUnloadAsync`, `EvaluateInitial15MinNoShowForSessionAsync`, `ParseSystemState`, `AutoRefundTeacherLeaveViolationAsync`, `CompleteSessionInternalAsync`, `WithSystemState`, `NextRowVersion`.
+   - Hàm bên ngoài được gọi: `INotificationService.TaoThongBaoAsync`, `db.SaveChangesAsync`; nội bộ `GetBookingIdBySessionAsync`, `TutoringConcurrencyLocks.GetBookingLock`, `LoadSessionForProcessingAsync`, `GetRequiredCompletionUtc`, `TryPromoteExpiredUnloadAsync`, `EvaluateInitial15MinNoShowForSessionAsync`, `AutoRefundTeacherLeaveViolationInternalAsync`, `CompleteSessionInternalAsync`, `WithSystemState`, `MapSession`.
 
 ---
 
 #### Hàm 40: `LeaveSessionAsync`
 1. **Tên hàm, mức truy cập, vị trí dòng, chữ ký đầy đủ:**
    - Mức truy cập: `public` (triển khai `ITutoringService.LeaveSessionAsync`)
-   - Vị trí: `L1242–L1350`
+   - Vị trí: `L1356–L1578`
    - Chữ ký: `public async Task<Tv4ServiceResult<SessionDto>> LeaveSessionAsync(int maNguoiDung, string role, int maPhienHoc, bool isExplicitExit = true, CancellationToken ct = default)`
-2. **Nhiệm vụ:** Ghi nhận người dùng rời phòng học ở 2 chế độ:
-   - `isExplicitExit = true`: bấm nút "Rời khỏi phòng" hoặc chuyển hướng khỏi trang học -> gắn `[SYS:HS_ROI=...]` (HS, giới hạn 15 phút) hoặc `[SYS:GV_ROI=...]` (GV, giới hạn 30 phút) và gửi thông báo cho đối phương.
-   - `isExplicitExit = false` (`mode=unload` từ `pagehide` beacon): đóng tab/reload -> gắn `[SYS:HS_UNLOAD=...]` hoặc `[SYS:GV_UNLOAD=...]` làm mốc theo dõi grace period (6 giây cho reload, 10 phút cho Rule 4 đóng web).
+2. **Nhiệm vụ:** Ghi nhận người dùng rời phòng học ở 2 chế độ với đầy đủ rào chắn theo **Quyết định #2 (phòng chờ trước giờ bắt đầu)**, **UX-LOGIC-1 (miễn sau giờ kết thúc)** và **CRITICAL-1 (miễn GV sau 96% thời lượng)**:
+   - `isExplicitExit = true`: nhấn "Rời khỏi phòng" hoặc chuyển hướng khỏi phòng học.
+   - `isExplicitExit = false` (`mode=unload` từ `pagehide`): đóng tab/reload.
 3. **Input & Nguồn cung cấp Input:**
-   - `maNguoiDung`, `role`, `maPhienHoc`, `isExplicitExit`, `ct`: từ `TutoringSessionsController.LeaveSession` (`POST api/tutoring/sessions/{id}/leave?mode=...`, L48–L54), nguồn từ:
-     - `ClassroomController.Leave` (`L154`, `mode=explicit`).
-     - `ClassroomController.LeaveBeacon` (`L175`, `mode=unload` khi `pagehide` hoặc `mode=explicit` khi click link/submit form rời trang trong `tv4-tutoring.js` L247–L337).
+   - `maNguoiDung`, `role`, `maPhienHoc`, `isExplicitExit`, `ct`: từ `TutoringSessionsController.LeaveSession` (`POST api/tutoring/sessions/{id}/leave?mode=...`), nguồn từ `ClassroomController.Leave` và `ClassroomController.LeaveBeacon`.
 4. **Logic xử lý chi tiết:**
-   - Khóa `gate = GetSessionLock(maPhienHoc)`, nạp `session = await LoadSessionForProcessingAsync(maPhienHoc, ct)`.
-   - Kiểm tra null -> `404`; nếu không phải HS hoặc GV (hoặc trùng cả 2) -> `403`; đã nghiệm thu -> `409`; đã hủy -> `400`.
+   - Gọi `GetBookingIdBySessionAsync(maPhienHoc, ct)` -> null `404`; khóa `gate = TutoringConcurrencyLocks.GetBookingLock(maDatLich.Value)`.
+   - Kiểm tra null (`404`), phân quyền (`403`), đã nghiệm thu (`409`), đã hủy (`400`). Tính `startUtc`, `endUtc`, `requiredAt = GetRequiredCompletionUtc(startUtc, endUtc)`.
    - **Nếu là Học sinh (`isStudent && !isTeacher`):**
      - Chưa điểm danh (`GioVaoHocSinh == null`) -> `400`.
-     - Nếu `!isExplicitExit` (unload): nếu đã hết giờ học (`now >= AsUtc(slot.ThoiGianKetThuc)`) -> trả `200` mà không gắn tag unload; ngược lại nếu chưa có `StudentLeaveUtc` và `StudentUnloadUtc` thì gắn `StudentUnloadUtc = now`, `SaveChangesAsync(ct)` và trả `200`.
-     - Nếu `isExplicitExit`: nếu chưa có `StudentLeaveUtc`, gắn `StudentLeaveUtc = now`, xóa `StudentUnloadUtc = null`, `SaveChangesAsync(ct)`, gửi thông báo cho giáo viên về quy định 15 phút.
+     - Nếu `!isExplicitExit` (unload):
+       - Nếu `StudentAliveUtc` vừa cập nhật trong `<= 2.5 giây` -> bỏ qua beacon cũ (`200`).
+       - Nếu `now >= endUtc` -> trả `200` không gắn tag unload.
+       - Ngược lại gắn `StudentUnloadUtc = now`, `SaveChangesAsync`.
+     - Nếu `isExplicitExit`:
+       - **Phòng chờ `< startUtc` (Quyết định #2):** Thu hồi điểm danh: set `session.GioVaoHocSinh = null`, xóa toàn bộ `StudentLeaveUtc`, `StudentUnloadUtc`, `StudentAbsent`, `StudentAliveUtc = null`; nếu cả HS và GV đều `GioVao == null` và `DatLich.TrangThai == DangDienRa` thì hoàn trả `PhienHoc1V1 = ChuaDienRa`, `ThoiGianVaoThucTe = null`, `DatLich = DaDat`, `LichRanh = DaDat`; gửi thông báo tới Giáo viên về việc HS rời phòng chờ trước giờ và trả `200`.
+       - **Sau giờ kết thúc `>= endUtc` (`UX-LOGIC-1`):** Trả `200` mà không gắn `HS_ROI` hay thông báo phạt.
+       - **Trong ca học `[startUtc, endUtc)`:** Gắn `StudentLeaveUtc = now`, xóa `StudentUnloadUtc`, gửi thông báo cho giáo viên về quy định 15 phút.
    - **Nếu là Giáo viên:**
      - Chưa điểm danh (`GioVaoGiaoVien == null`) -> `400`.
-     - Nếu `!isExplicitExit` (unload): nếu `now >= AsUtc(slot.ThoiGianKetThuc)` -> trả `200` không gắn tag; ngược lại gắn `TeacherUnloadUtc = now` và `SaveChangesAsync(ct)`.
-     - Nếu `isExplicitExit`: nếu chưa có `TeacherLeaveUtc`, gắn `TeacherLeaveUtc = now`, xóa `TeacherUnloadUtc = null`, `SaveChangesAsync(ct)`, gửi thông báo cho học sinh về quy định bảo vệ 30 phút (hoàn 100% / 60%).
+     - Nếu `!isExplicitExit` (unload): bỏ qua nếu `TeacherAliveUtc <= 2.5 giây`, hoặc nếu `now >= endUtc` hay `now >= requiredAt`; ngược lại gắn `TeacherUnloadUtc = now`.
+     - Nếu `isExplicitExit`:
+       - **Phòng chờ `< startUtc` (Quyết định #2):** Thu hồi điểm danh (`GioVaoGiaoVien = null`, xóa flag GV, hoàn trả `ChuaDienRa`/`DaDat` nếu cả 2 null), gửi thông báo tới Học sinh và trả `200`.
+       - **Sau `endUtc` (`UX-LOGIC-1`):** Trả `200` không phạt.
+       - **Đạt ngưỡng `>= requiredAt` (96% thời lượng — `CRITICAL-1`):** Xóa `TeacherUnloadUtc` (nếu có) và trả `200` không gắn `GV_ROI` hay phạt 30 phút.
+       - **Trước 96% trong ca học:** Gắn `TeacherLeaveUtc = now`, xóa `TeacherUnloadUtc`, gửi thông báo quy định 30 phút cho học sinh.
 5. **Output & Nơi nhận Output:**
-   - Trả về `Tv4ServiceResult<SessionDto>` về `TutoringSessionsController.LeaveSession` -> `ClassroomController.Leave` / `LeaveBeacon`.
-   - Hàm bên ngoài được gọi: `INotificationService.TaoThongBaoAsync` (qua `SafeNotifyAsync`), `db.SaveChangesAsync`; nội bộ `GetSessionLock`, `LoadSessionForProcessingAsync`, `ParseSystemState`, `GetActiveCommissionRateAsync`, `AsUtc`, `WithSystemState`, `MapSession`.
+   - Trả về `Tv4ServiceResult<SessionDto>` về `TutoringSessionsController.LeaveSession` -> `ClassroomController.Leave` (redirect ra khỏi phòng kèm thông báo phù hợp nếu `< startUtc`) / `LeaveBeacon`.
+   - Hàm bên ngoài được gọi: `INotificationService.TaoThongBaoAsync`, `db.SaveChangesAsync`; nội bộ `GetBookingIdBySessionAsync`, `TutoringConcurrencyLocks.GetBookingLock`, `LoadSessionForProcessingAsync`, `GetRequiredCompletionUtc`, `WithSystemState`, `MapSession`.
 
 ---
 
 #### Hàm 41: `KeepAliveSessionAsync`
 1. **Tên hàm, mức truy cập, vị trí dòng, chữ ký đầy đủ:**
    - Mức truy cập: `public` (triển khai `ITutoringService.KeepAliveSessionAsync`)
-   - Vị trí: `L1352–L1391`
+   - Vị trí: `L1580–L1632`
    - Chữ ký: `public async Task<Tv4ServiceResult<SessionDto>> KeepAliveSessionAsync(int maNguoiDung, string role, int maPhienHoc, CancellationToken ct = default)`
-2. **Nhiệm vụ:** Nhận tín hiệu heartbeat định kỳ (mỗi 45 giây hoặc ngay khi `pageshow`/tải lại trang) từ trình duyệt đang mở phòng học để xóa tag `_UNLOAD` (phân biệt reload/F5 với đóng tab thật sự).
+2. **Nhiệm vụ:** Nhận nhịp heartbeat định kỳ (`2.5s` dự phòng lúc mới mở + mỗi `45s` + `pageshow`) từ trình duyệt đang mở phòng học để cập nhật dấu mốc sống `StudentAliveUtc`/`TeacherAliveUtc = now` và xóa tag `_UNLOAD` khi người dùng F5/reload.
 3. **Input & Nguồn cung cấp Input:**
-   - `maNguoiDung`, `role`, `maPhienHoc`, `ct`: từ `TutoringSessionsController.KeepAliveSession` (`POST api/tutoring/sessions/{id}/keep-alive`, L56–L61), gọi từ `ClassroomController.KeepAlive` (`L184`), kích hoạt bởi `sendKeepAlive()` trong `tv4-tutoring.js` (`L224–L245`).
+   - `maNguoiDung`, `role`, `maPhienHoc`, `ct`: từ `TutoringSessionsController.KeepAliveSession` (`POST api/tutoring/sessions/{id}/keep-alive`) -> `ClassroomController.KeepAlive` <- `sendKeepAlive()` trong `tv4-tutoring.js`.
 4. **Logic xử lý chi tiết:**
-   - Khóa `gate = GetSessionLock(maPhienHoc)`, nạp `session = await LoadSessionForProcessingAsync(maPhienHoc, ct)`.
-   - Null -> `404`; không thuộc phòng -> `403`.
-   - Nếu buổi học chưa nghiệm thu và chưa hủy:
-     - Đọc `state = ParseSystemState(session.GhiChuBuoiHoc)`.
-     - Nếu là HS (không phải GV) có `StudentUnloadUtc` mà chưa `StudentLeaveUtc` và chưa `StudentAbsent` -> xóa `StudentUnloadUtc = null`.
-     - Nếu là GV (không phải HS) có `TeacherUnloadUtc` mà chưa `TeacherLeaveUtc` và chưa `TeacherAbsent` -> xóa `TeacherUnloadUtc = null`.
-     - Nếu `updated` khác `state` -> ghi lại `GhiChuBuoiHoc` qua `WithSystemState` và `SaveChangesAsync(ct)`.
-   - Trả về `SessionDto` hiện tại.
+   - Gọi `GetBookingIdBySessionAsync(maPhienHoc, ct)` -> null `404`; khóa `gate = TutoringConcurrencyLocks.GetBookingLock(maDatLich.Value)`.
+   - Nếu buổi học chưa nghiệm thu và chưa hủy: cập nhật `StudentAliveUtc = now` (với HS) hoặc `TeacherAliveUtc = now` (với GV), đồng thời xóa `StudentUnloadUtc`/`TeacherUnloadUtc = null` nếu chưa có `_ROI` và chưa `_ABSENT`. Nếu `updated != state` thì `SaveChangesAsync`.
 5. **Output & Nơi nhận Output:**
-   - Trả về `Tv4ServiceResult<SessionDto>` về `TutoringSessionsController.KeepAliveSession` -> `ClassroomController.KeepAlive` -> JSON `{ ok: true }` cho `tv4-tutoring.js`.
-   - Hàm bên ngoài được gọi: `db.SaveChangesAsync`; nội bộ `GetSessionLock`, `LoadSessionForProcessingAsync`, `ParseSystemState`, `WithSystemState`, `GetActiveCommissionRateAsync`, `MapSession`.
+   - `Tv4ServiceResult<SessionDto>` về `TutoringSessionsController.KeepAliveSession` -> `ClassroomController.KeepAlive`.
+   - Hàm bên ngoài được gọi: `db.SaveChangesAsync`; nội bộ `GetBookingIdBySessionAsync`, `TutoringConcurrencyLocks.GetBookingLock`, `LoadSessionForProcessingAsync`, `ParseSystemState`, `WithSystemState`, `MapSession`.
 
 ---
 
 #### Hàm 42: `HandleUserLoggedOutAsync`
 1. **Tên hàm, mức truy cập, vị trí dòng, chữ ký đầy đủ:**
    - Mức truy cập: `public` (triển khai `ITutoringService.HandleUserLoggedOutAsync`)
-   - Vị trí: `L1393–L1498`
+   - Vị trí: `L1634–L1817`
    - Chữ ký: `public async Task<int> HandleUserLoggedOutAsync(int maNguoiDung, CancellationToken ct = default)`
-2. **Nhiệm vụ:** Thực thi quy tắc đăng xuất khi đang trong ca học: tìm các phiên học đang diễn ra (hoặc sắp diễn ra trong 15 phút tới nhưng chưa quá `ThoiGianKetThuc`) mà người dùng đã vào phòng hoặc đang ở trạng thái unload, đánh dấu vắng mặt (`_ABSENT=1`) và kích hoạt bộ đếm rời phòng (`_ROI`) ngay lập tức.
+2. **Nhiệm vụ:** Thực thi quy tắc đăng xuất liên quan các phiên học chưa hết giờ:
+   - Nếu `checkNow < startUtc` (**Quyết định #2**): hủy điểm danh phòng chờ (`GioVao = null`, xóa flag, hoàn trả `ChuaDienRa`/`DaDat` nếu cả 2 null) và thông báo đối phương thay vì phạt vắng mặt.
+   - Nếu `checkNow >= startUtc`: miễn phạt nếu GV đã đạt `>= requiredAt` (96%); ngược lại đánh dấu `_ABSENT=1` và kích hoạt `_ROI`.
 3. **Input & Nguồn cung cấp Input:**
-   - `maNguoiDung` (`int`), `ct`: gọi từ `AuthController.Logout` (`POST api/auth/logout`, `DONET_Academy.Backend/Controllers/AuthController.cs`, L94) trước khi thu hồi token bằng `UpdateSecurityStampAsync`.
+   - `maNguoiDung` (`int`), `ct`: gọi từ `AuthController.Logout` (`POST api/auth/logout`).
 4. **Logic xử lý chi tiết:**
-   - Nếu `maNguoiDung <= 0` trả `0`.
-   - Truy vấn `candidateSessionIds` (`AsNoTracking`) thỏa: chưa nghiệm thu, `DatLich.TrangThai` là `DaDat` hoặc `DangDienRa`, `ThoiGianBatDau <= now + 15m`, `ThoiGianKetThuc > now`, và người dùng là HS hoặc GV của phiên đó.
-   - Duyệt từng `sessionId`:
-     - Khóa `gate = GetSessionLock(sessionId)`, nạp `session = await LoadSessionForProcessingAsync(sessionId, ct)`.
-     - Tái kiểm tra điều kiện hợp lệ (chưa nghiệm thu, chưa hủy, `AsUtc(slot.ThoiGianKetThuc) > checkNow`, không phải vừa là HS vừa là GV).
-     - Nếu là HS và (`GioVaoHocSinh.HasValue || state.StudentUnloadUtc.HasValue`): nếu chưa có `StudentAbsent` hoặc `StudentLeaveUtc`, cập nhật `StudentAbsent = true`, `StudentUnloadUtc = null`, `StudentLeaveUtc = state.StudentLeaveUtc ?? checkNow`, `SaveChangesAsync(ct)`, tăng `updatedCount`, và gửi `SafeNotifyAsync` báo giáo viên (kích hoạt bộ đếm 15 phút).
-     - Nếu là GV và (`GioVaoGiaoVien.HasValue || state.TeacherUnloadUtc.HasValue`): cập nhật tương tự (`TeacherAbsent = true`, `TeacherUnloadUtc = null`, `TeacherLeaveUtc = state.TeacherLeaveUtc ?? checkNow`), `SaveChangesAsync(ct)`, tăng `updatedCount`, và gửi `SafeNotifyAsync` báo học sinh (quy định bảo vệ 30 phút).
-     - Catch lỗi (trừ `OperationCanceledException`): log warning và `db.ChangeTracker.Clear()`.
+   - Truy vấn `candidateSessions` (`MaPhienHoc`, `MaDatLich`) thỏa chưa nghiệm thu, `DaDat`/`DangDienRa`, `ThoiGianBatDau <= now + 15m`, `ThoiGianKetThuc > now`.
+   - Với mỗi item, khóa `gate = TutoringConcurrencyLocks.GetBookingLock(item.MaDatLich)`:
+     - Tính `startUtc`, `requiredAt = GetRequiredCompletionUtc(startUtc, slot.ThoiGianKetThuc)`.
+     - Nếu `checkNow < startUtc`: reset `GioVaoHocSinh`/`GioVaoGiaoVien = null`, xóa flags `ROI/UNLOAD/ALIVE/ABSENT`, hoàn trả `ChuaDienRa`/`DaDat` nếu cả 2 null, `SaveChangesAsync`, gửi `SafeNotifyAsync` báo đối phương đã đăng xuất khỏi phòng chờ.
+     - Nếu `checkNow >= startUtc`: với GV đã đạt `checkNow >= requiredAt` và chưa `_ABSENT`, chỉ xóa `TeacherUnloadUtc` (nếu có) rồi `continue` không phạt (`CRITICAL-1`); các trường hợp còn lại gắn `_ABSENT=1`, `_ROI = state.LeaveUtc ?? checkNow`, xóa `_UNLOAD`, gửi thông báo kích hoạt 15p/30p.
 5. **Output & Nơi nhận Output:**
-   - Trả về `int` (số phiên học đã cập nhật) về `AuthController.Logout`.
-   - Hàm bên ngoài được gọi: `INotificationService.TaoThongBaoAsync` (qua `SafeNotifyAsync`), `db.SaveChangesAsync`, `db.ChangeTracker.Clear()`, `ILogger.LogWarning`; nội bộ `GetSessionLock`, `LoadSessionForProcessingAsync`, `AsUtc`, `ParseSystemState`, `WithSystemState`.
+   - Trả về `int` (`updatedCount`) về `AuthController.Logout`.
+   - Hàm bên ngoài được gọi: `INotificationService.TaoThongBaoAsync`, `db.SaveChangesAsync`, `db.ChangeTracker.Clear()`, `ILogger.LogWarning`; nội bộ `TutoringConcurrencyLocks.GetBookingLock`, `LoadSessionForProcessingAsync`, `GetRequiredCompletionUtc`, `WithSystemState`.
 
 ---
 
 #### Hàm 43: `CompleteSessionAsync`
 1. **Tên hàm, mức truy cập, vị trí dòng, chữ ký đầy đủ:**
    - Mức truy cập: `public` (triển khai `ITutoringService.CompleteSessionAsync`)
-   - Vị trí: `L1500–L1559`
+   - Vị trí: `L1819–L1881`
    - Chữ ký: `public async Task<Tv4ServiceResult<SessionDto>> CompleteSessionAsync(int maNguoiDung, string role, int maPhienHoc, CompleteSessionRequest request, CancellationToken ct = default)`
-2. **Nhiệm vụ:** Kiểm tra phân quyền và toàn bộ điều kiện nghiệp vụ (không cho học sinh tự kết thúc, không cho kết thúc trước giờ bắt đầu, giáo viên phải đã điểm danh, không đang tạm rời phòng và phải đạt tối thiểu 96% thời lượng buổi học) trước khi ủy quyền cho `CompleteSessionInternalAsync` nghiệm thu và quyết toán.
+2. **Nhiệm vụ:** Kiểm tra phân quyền và điều kiện nghiệp vụ trước khi ủy quyền cho `CompleteSessionInternalAsync`.
 3. **Input & Nguồn cung cấp Input:**
-   - `maNguoiDung`, `role`, `maPhienHoc`, `request` (`CompleteSessionRequest`), `ct`: từ `TutoringSessionsController.CompleteSession` (`POST api/tutoring/sessions/{id}/complete`, L63–L68), nguồn từ `ClassroomController.Complete` (`L208`) hoặc `Teacher/ClassroomsController.Complete` (`L30`).
+   - `maNguoiDung`, `role`, `maPhienHoc`, `request`, `ct`: từ `TutoringSessionsController.CompleteSession` -> `ClassroomController.Complete` / `Teacher/ClassroomsController.Complete`.
 4. **Logic xử lý chi tiết:**
-   - Khóa `gate = GetSessionLock(maPhienHoc)`, nạp `session = await LoadSessionForProcessingAsync(maPhienHoc, ct)`.
-   - Null -> `404`.
-   - Kiểm tra quyền: không phải GV, không phải HS, không phải Admin -> `403`. Nếu là HS (mà không phải GV/Admin) -> `403`.
-   - Kiểm tra trạng thái: `DatLich.TrangThai == DaHuy` -> `400`; `YeuCauHuyBuoi.TrangThai == ChoDuyet` -> `409`; `DaHoanThanhNghiemThu` -> `409`.
-   - Chặn kết thúc sớm trước giờ (kể cả Admin): `DateTime.UtcNow < AsUtc(scheduledSlot.ThoiGianBatDau)` -> `400`.
-   - Nếu là giáo viên (`isTeacher && role != Tv1Roles.Admin`):
-     - Chưa điểm danh (`!session.GioVaoGiaoVien.HasValue`) -> `400`.
-     - Đang tạm rời phòng (`ParseTeacherLeaveTime(session.GhiChuBuoiHoc) != null`) -> `400`.
-     - Tính ngưỡng 96% thời lượng: `requiredAt = slot.ThoiGianBatDau + TimeSpan.FromTicks((long)Math.Ceiling(duration.Ticks * 0.96))`. Nếu `DateTime.UtcNow < requiredAt` -> `400`.
-   - Gọi `return await CompleteSessionInternalAsync(session, request, ct);`.
-5. **Output & Nơi nhận Output:**
-   - Trả về `Tv4ServiceResult<SessionDto>` về `TutoringSessionsController.CompleteSession` -> `ClassroomController.Complete` / `Teacher/ClassroomsController.Complete`.
-   - Hàm bên ngoài được gọi: Không gọi trực tiếp DB ghi hay wallet ngoài `LoadSessionForProcessingAsync`; ủy quyền cho hàm nội bộ `CompleteSessionInternalAsync` (cùng `GetSessionLock`, `AsUtc`, `ParseTeacherLeaveTime`).
+   - Gọi `GetBookingIdBySessionAsync(maPhienHoc, ct)` -> `404`; khóa `gate = TutoringConcurrencyLocks.GetBookingLock(maDatLich.Value)`.
+   - Kiểm tra quyền/trạng thái, kiểm tra `DateTime.UtcNow < AsUtc(scheduledSlot.ThoiGianBatDau)` (`400`), kiểm tra GV đã điểm danh & không tạm rời phòng, tính ngưỡng 96% thống nhất bằng `requiredAt = GetRequiredCompletionUtc(slot.ThoiGianBatDau, slot.ThoiGianKetThuc)`, nếu chưa đạt trả `400`. Gọi `CompleteSessionInternalAsync(session, request, ct)`.
+5. **Output & Nơi nhận Output:** `Tv4ServiceResult<SessionDto>` về `TutoringSessionsController.CompleteSession`.
 
 ---
 
 #### Hàm 44: `CompleteSessionInternalAsync`
 1. **Tên hàm, mức truy cập, vị trí dòng, chữ ký đầy đủ:**
    - Mức truy cập: `private`
-   - Vị trí: `L1561–L1633`
-   - Chữ ký: `private async Task<Tv4ServiceResult<SessionDto>> CompleteSessionInternalAsync(PhienHoc1V1 session, CompleteSessionRequest request, CancellationToken ct)`
-2. **Nhiệm vụ:** Thực hiện lõi nghiệm thu phiên học: gọi `IWalletService.QuyetToanBuoiHocAsync` giải phóng ký quỹ và chia doanh thu (80% giáo viên / 20% sàn hoặc theo `ChinhSachHoaHong`), cập nhật `PhienHoc1V1`, `DatLich`, `LichRanhGiaoVien` sang `HoanThanh` trong Transaction, xóa system tags khỏi ghi chú và gửi thông báo cho hai bên.
+   - Vị trí: `L1883–L1973`
+   - Chữ ký:
+     ```csharp
+     private async Task<Tv4ServiceResult<SessionDto>> CompleteSessionInternalAsync(
+         PhienHoc1V1 session,
+         CompleteSessionRequest request,
+         CancellationToken ct,
+         bool markStudentDropped = false)
+     ```
+2. **Nhiệm vụ:** Thực hiện lõi nghiệm thu phiên học & quyết toán chia doanh thu (`QuyetToanBuoiHocAsync`), làm sạch các tag tạm đồng thời **bảo toàn `StudentAbsent` và gắn `StudentDropped` (`[SYS:HS_DROPPED=1]`) nếu `markStudentDropped == true`** để chặn đánh giá sai quy định (`UX-LOGIC-3`).
 3. **Input & Nguồn cung cấp Input:**
-   - `session` (`PhienHoc1V1`), `request` (`CompleteSessionRequest`), `ct`: gọi từ `JoinSessionAsync` (`L1169`), `CompleteSessionAsync` (`L1553`), `AutoCompleteOverdueSessionsAsync` (`L1804` Pass 1B, `L1860` Pass 2), `EvaluateInitial15MinNoShowForSessionAsync` (`L1992`).
+   - `session`, `request`, `ct`, `markStudentDropped`: gọi từ `JoinSessionAsync` (`markStudentDropped: true` khi HS bỏ dở >= 15p), `CompleteSessionAsync`, `AutoCompleteOverdueSessionsAsync` (Pass 1B truyền `markStudentDropped: true`, Pass 2 giữ default `false`), `EvaluateInitial15MinNoShowForSessionAsync`.
 4. **Logic xử lý chi tiết:**
-   - Kiểm tra bảo vệ lần cuối: `DatLich == null` (`404`), `DaHuy` (`400`), có yêu cầu hủy `ChoDuyet` (`409`), `DaHoanThanhNghiemThu` (`409`).
-   - Mở `tx = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;`.
-   - Gọi `settleResult = await walletService.QuyetToanBuoiHocAsync(session.MaDatLich, ct)` TRƯỚC khi ghi trạng thái hoàn thành; nếu thất bại thì `tx?.RollbackAsync` và trả `400`.
-   - Cập nhật `ThoiGianVaoThucTe ??= now`, `KetThucThucTe = now`, `DaHoanThanhNghiemThu = true`, `TrangThai = TrangThaiPhienHoc.DaHoanThanh`, làm sạch `GhiChuBuoiHoc` bằng `StripSystemTags(...)`.
-   - Cập nhật `DatLich.TrangThai = HoanThanh` và `LichRanhGiaoVien.TrangThai = HoanThanh` (cập nhật `NextRowVersion()` nếu non-relational).
-   - `SaveChangesAsync(ct)` và `tx?.CommitAsync(ct)`.
-   - Gửi thông báo qua `SafeNotifyAsync` cho học sinh (mời đánh giá) và giáo viên (đã nhận học phí).
-   - Bắt `Exception`: rollback `tx`, `db.ChangeTracker.Clear()`, log error và trả `500`.
-5. **Output & Nơi nhận Output:**
-   - Trả về `Tv4ServiceResult<SessionDto>` cho các hàm gọi nội bộ (`CompleteSessionAsync`, `JoinSessionAsync`, `AutoCompleteOverdueSessionsAsync`, `EvaluateInitial15MinNoShowForSessionAsync`).
-   - Hàm bên ngoài được gọi: `IWalletService.QuyetToanBuoiHocAsync` (`DONET_Academy.Infrastructure/Services/WalletService.cs`, L595–L680+), `INotificationService.TaoThongBaoAsync` (qua `SafeNotifyAsync`), `db.Database.BeginTransactionAsync`, `db.SaveChangesAsync`, `db.ChangeTracker.Clear()`, `ILogger.LogError`; nội bộ `StripSystemTags`, `NextRowVersion`, `GetActiveCommissionRateAsync`, `MapSession`.
+   - Kiểm tra bảo vệ lần cuối (`404`/`400`/`409`), mở transaction `tx`, gọi `walletService.QuyetToanBuoiHocAsync(session.MaDatLich, ct)` trước khi đổi trạng thái DB.
+   - Đọc `currentState = ParseSystemState(session.GhiChuBuoiHoc)`, strip tag trên `rawNote`, rồi ghi lại bằng `WithSystemState(cleanNote, new SessionSystemState(..., StudentAbsent: currentState.StudentAbsent, TeacherAbsent: false, StudentDropped: currentState.StudentDropped || markStudentDropped, StartedOk: false))`.
+   - Cập nhật `PhienHoc1V1` (`DaHoanThanh`), `DatLich` (`HoanThanh`), `LichRanhGiaoVien` (`HoanThanh`), `SaveChangesAsync`, commit transaction và gửi thông báo tới hai bên.
+5. **Output & Nơi nhận Output:** `Tv4ServiceResult<SessionDto>`.
 
 ---
 
 #### Hàm 45: `AutoCompleteOverdueSessionsAsync`
 1. **Tên hàm, mức truy cập, vị trí dòng, chữ ký đầy đủ:**
    - Mức truy cập: `public` (triển khai `ITutoringService.AutoCompleteOverdueSessionsAsync`)
-   - Vị trí: `L1635–L1884`
+   - Vị trí: `L1975–L2255`
    - Chữ ký: `public async Task<int> AutoCompleteOverdueSessionsAsync(CancellationToken ct = default)`
-2. **Nhiệm vụ:** Bộ máy quét nền chạy mỗi 15 giây thực hiện 5 lượt (Pass) xử lý tự động các phiên học 1-1:
-   - **Pass 0:** Đóng web (`_UNLOAD=`) quá 10 phút trước khi hết giờ -> nâng cấp thành vắng mặt (`_ABSENT=1` + `_ROI`), hoặc xóa `_UNLOAD` nếu đóng tab sau `ThoiGianKetThuc`.
-   - **Pass 1:** Quá mốc +15 phút đầu giờ chưa có `[SYS:STARTED_OK=1]` -> kiểm tra 3 kịch bản vắng mặt đầu giờ (`EvaluateInitial15MinNoShowForSessionAsync`).
-   - **Pass 1A:** Giáo viên tạm rời phòng (`[SYS:GV_ROI=...]`) >= 30 phút (và rời trước `ThoiGianKetThuc`) -> đóng ca vi phạm & hoàn 100%/60% (`AutoRefundTeacherLeaveViolationAsync`).
-   - **Pass 1B:** Học sinh rời phòng (`[SYS:HS_ROI=...]`) >= 15 phút trong khi giáo viên có mặt -> tự động kết thúc & quyết toán cho giáo viên (`CompleteSessionInternalAsync`).
-   - **Pass 2:** Phiên học quá hạn `>= ThoiGianKetThuc + 2 giờ` -> nếu giáo viên có mặt thì tự động hoàn thành & quyết toán, nếu giáo viên vắng thì tự động hoàn tiền (`AutoRefundNoShowSessionAsync`).
-3. **Input & Nguồn cung cấp Input:**
-   - `ct` (`CancellationToken`): gọi từ `SessionAutoCompletionService.ExecuteAsync` (`DONET_Academy.Backend/BackgroundJobs/SessionAutoCompletionService.cs`, L24) mỗi 15 giây.
-4. **Logic xử lý chi tiết:**
-   - Dùng `handledSessionIds = new HashSet<int>()` để tránh một phiên được xử lý trùng ở các Pass kế tiếp trong cùng chu kỳ quét.
-   - Mỗi phiên ứng viên ở mỗi Pass đều được bảo vệ bởi `GetSessionLock(sessionId)` (`WaitAsync`/`Release`), nạp lại bản ghi tracked qua `LoadSessionForProcessingAsync` (trừ Pass 1A tự nạp bên trong `AutoRefundTeacherLeaveViolationAsync`), tái kiểm tra điều kiện chống race condition, và bọc `try-catch` (trừ `OperationCanceledException`) với `db.ChangeTracker.Clear()` khi có lỗi.
-   - Đếm tổng số phiên đã xử lý thành công vào `count`.
-5. **Output & Nơi nhận Output:**
-   - Trả về `int` (`count`) về `SessionAutoCompletionService.ExecuteAsync` để ghi log `Information` nếu `count > 0`.
-   - Hàm bên ngoài được gọi: EF Core `ToListAsync` trên `db.PhienHoc1V1s`, `db.ChangeTracker.Clear()`, `ILogger.LogWarning`; nội bộ `GetSessionLock`, `LoadSessionForProcessingAsync`, `TryPromoteExpiredUnloadAsync`, `EvaluateInitial15MinNoShowForSessionAsync`, `ParseTeacherLeaveTime`, `AsUtc`, `AutoRefundTeacherLeaveViolationAsync`, `ParseStudentLeaveTime`, `ParseSystemState`, `CompleteSessionInternalAsync`, `AutoRefundNoShowSessionAsync`.
+2. **Nhiệm vụ:** Bộ máy quét nền chạy mỗi 15 giây thực hiện 5 Pass xử lý tự động các phiên học 1-1, khóa đồng bộ từng ca bằng **`TutoringConcurrencyLocks.GetBookingLock(item.MaDatLich)`**:
+   - **Pass 0:** Gọi `TryPromoteExpiredUnloadAsync` cho các phiên chứa `_UNLOAD=`.
+   - **Pass 1:** Quá `ThoiGianBatDau + 15 phút` chưa có `STARTED_OK=1` -> gọi `EvaluateInitial15MinNoShowForSessionAsync`.
+   - **Pass 1A:** Giáo viên `[SYS:GV_ROI=...]` >= 30 phút (chỉ khi HS chưa rời trước: `!(hsLeftAt <= gvLeftUtc)` — `HIGH-2`) -> khóa `BookingLock` và gọi `AutoRefundTeacherLeaveViolationInternalAsync` (kiểm tra thêm ngưỡng `< 96%` ở bên trong).
+   - **Pass 1B:** Học sinh `[SYS:HS_ROI=...]` và đã qua mốc `startUtc + 15p` với `(now - Max(hsLeftUtc, startUtc)).TotalMinutes >= 15` (`CRITICAL-2`), giáo viên vẫn có mặt (`!TeacherLeaveUtc && !TeacherAbsent`) -> gọi `CompleteSessionInternalAsync(..., markStudentDropped: true)`.
+   - **Pass 2:** Phiên học quá hạn `>= ThoiGianKetThuc + 2 giờ` -> hoàn thành hoặc hoàn tiền qua `AutoRefundNoShowSessionInternalAsync`.
+3. **Input & Nguồn cung cấp Input:** `ct` từ `SessionAutoCompletionService.ExecuteAsync`.
+4. **Logic xử lý chi tiết:** Dùng `handledSessionIds`, lock `GetBookingLock(item.MaDatLich)`, nạp `LoadSessionForProcessingAsync` (trừ Pass 1A tự reload trong lock), kiểm tra kép chống race condition, bọc `try-catch` với `ChangeTracker.Clear()`.
+5. **Output & Nơi nhận Output:** `int` (`count`) về `SessionAutoCompletionService.ExecuteAsync`.
 
 ---
 
 #### Hàm 46: `TryPromoteExpiredUnloadAsync`
 1. **Tên hàm, mức truy cập, vị trí dòng, chữ ký đầy đủ:**
    - Mức truy cập: `private`
-   - Vị trí: `L1886–L1952`
+   - Vị trí: `L2257–L2405`
    - Chữ ký: `private async Task<bool> TryPromoteExpiredUnloadAsync(PhienHoc1V1 session, DateTime now, CancellationToken ct)`
-2. **Nhiệm vụ:** Thực thi **Rule 4** (đóng trình duyệt quá 10 phút chưa quay lại): nếu đóng tab sau `ThoiGianKetThuc` thì chỉ xóa tag `_UNLOAD` (không phạt); nếu đóng tab trước `ThoiGianKetThuc` và đã quá 10 phút thì xóa `_UNLOAD`, gắn `_ABSENT=1` và gắn mốc `_ROI` (kế thừa từ thời điểm `_UNLOAD` nếu chưa có), đồng thời gửi thông báo cho đối phương.
-3. **Input & Nguồn cung cấp Input:**
-   - `session` (`PhienHoc1V1`), `now` (`DateTime`), `ct`: gọi từ `JoinSessionAsync` (`L1119`) và Pass 0 của `AutoCompleteOverdueSessionsAsync` (`L1664`).
-4. **Logic xử lý chi tiết:**
-   - Bỏ qua nếu `session.DatLich == null || session.DaHoanThanhNghiemThu`.
-   - Tính `endUtc = slot != null ? AsUtc(slot.ThoiGianKetThuc) : (DateTime?)null;`.
-   - Xác định `clearStudentUnloadAfterEnd` / `clearTeacherUnloadAfterEnd` (nếu `UnloadUtc >= endUtc`).
-   - Xác định `promoteStudent` / `promoteTeacher` (không thuộc trường hợp after-end và `(now - UnloadUtc).TotalMinutes >= 10`).
-   - Nếu không có thay đổi nào -> trả `false`.
-   - Cập nhật `SessionSystemState`, lưu `GhiChuBuoiHoc` qua `WithSystemState`, gọi `db.SaveChangesAsync(ct)`.
-   - Gửi `SafeNotifyAsync` nếu `promoteStudent` (báo giáo viên kích hoạt 15p) hoặc `promoteTeacher` (báo học sinh kích hoạt 30p).
-   - Trả về `promoteStudent || promoteTeacher` (lưu ý: nếu chỉ clear after-end thì trả `false`).
-5. **Output & Nơi nhận Output:**
-   - Trả về `Task<bool>` (`true` nếu có nâng cấp thành vắng mặt/rời phòng).
-   - Hàm bên ngoài được gọi: `INotificationService.TaoThongBaoAsync` (qua `SafeNotifyAsync`), `db.SaveChangesAsync`; nội bộ `ParseSystemState`, `AsUtc`, `WithSystemState`.
+2. **Nhiệm vụ:** Thực thi xử lý trạng thái `_UNLOAD` khi đóng tab/mất kết nối:
+   - **Trước giờ bắt đầu (`UnloadUtc < startUtc`, Quyết định #2):** Nếu vẫn chưa tới `startUtc` và đã quá 10 phút unload, HOẶC đã sang mốc `>= startUtc + 6 giây` (`UnloadGraceSeconds`), tự động hủy điểm danh (`GioVao = null`), xóa tag `UNLOAD/ALIVE/ROI/ABSENT`, hoàn trả `ChuaDienRa`/`DaDat` nếu cả 2 null và thông báo cho đối phương (tuyệt đối không nâng cấp thành `_ABSENT`/`_ROI` phạt vắng mặt trong giờ học).
+   - **Sau giờ kết thúc (`>= endUtc`) hoặc GV đã đạt `>= requiredAt` (96% — `CRITICAL-1`):** Chỉ xóa tag `_UNLOAD`, không phạt.
+   - **Trong giờ học và quá 10 phút:** Nâng cấp thành `_ABSENT=1` + `_ROI`, đồng thời tính số phút đếm ngược thực tế còn lại (`hsRemainMinutes` / `gvRemainMinutes` — `UX-LOGIC-2`) đưa vào nội dung thông báo gửi đối phương.
+3. **Input & Nguồn cung cấp Input:** `session`, `now`, `ct` từ `JoinSessionAsync` và Pass 0 `AutoCompleteOverdueSessionsAsync`.
+4. **Logic xử lý chi tiết:** Tính `startUtc`, `endUtc`, `requiredAt`; đánh giá `resetStudentWaiting`/`resetTeacherWaiting`, `clearStudentUnloadAfterEnd`/`clearTeacherUnloadAfterEndOrRequired`, `promoteStudent`/`promoteTeacher`; lưu DB và `SafeNotifyAsync`.
+5. **Output & Nơi nhận Output:** `Task<bool>` (`resetStudentWaiting || resetTeacherWaiting || promoteStudent || promoteTeacher`).
 
 ---
 
 #### Hàm 47: `EvaluateInitial15MinNoShowForSessionAsync`
 1. **Tên hàm, mức truy cập, vị trí dòng, chữ ký đầy đủ:**
    - Mức truy cập: `private`
-   - Vị trí: `L1954–L2005`
+   - Vị trí: `L2407–L2480`
    - Chữ ký:
      ```csharp
      private async Task<(bool Handled, string? Message)> EvaluateInitial15MinNoShowForSessionAsync(
@@ -1916,146 +1879,82 @@
          DateTime now,
          CancellationToken ct)
      ```
-2. **Nhiệm vụ:** Đánh giá 3 kịch bản vắng mặt sau 15 phút kể từ `ThoiGianBatDau`:
-   - Cả 2 có mặt (`studentPresent && teacherPresent`) -> gắn `[SYS:STARTED_OK=1]`.
-   - **TH1 (HS có mặt, GV vắng):** gọi `AutoRefundNoShowSessionAsync(..., bothAbsent: false)` hoàn 100% học phí.
-   - **TH2 (GV có mặt, HS vắng):** gọi `CompleteSessionInternalAsync` kết thúc & chuyển học phí cho giáo viên.
-   - **TH3 (Cả 2 cùng vắng):** gọi `AutoRefundNoShowSessionAsync(..., bothAbsent: true)` hủy ca & hoàn 100% học phí cho học sinh.
-3. **Input & Nguồn cung cấp Input:**
-   - `session` (`PhienHoc1V1`), `now` (`DateTime`), `ct`: gọi từ `JoinSessionAsync` (`L1123`) và Pass 1 của `AutoCompleteOverdueSessionsAsync` (`L1701`).
+2. **Nhiệm vụ:** Đánh giá 3 kịch bản vắng mặt sau 15 phút đầu giờ (`now >= startUtc.AddMinutes(15)`), đồng thời trước khi kiểm tra TH1/TH2/TH3 sẽ quét nốt trường hợp `_UNLOAD < startUtc` còn sót lại để reset `GioVao = null` (**Quyết định #2**: vào phòng chờ sớm nhưng thoát tab trước giờ bắt đầu và không quay lại trước `startUtc` thì không được tính điểm danh).
+3. **Input & Nguồn cung cấp Input:** `session`, `now`, `ct` từ `JoinSessionAsync` và Pass 1 `AutoCompleteOverdueSessionsAsync`.
 4. **Logic xử lý chi tiết:**
-   - Kiểm tra hợp lệ: `DatLich != null`, chưa nghiệm thu, trạng thái `DaDat`/`DangDienRa`, không có yêu cầu hủy `ChoDuyet`/`DaDuyet`, và `now >= AsUtc(slot.ThoiGianBatDau).AddMinutes(15)`.
-   - Nếu `state.StartedOk` đã bật -> trả `(false, null)`.
+   - Kiểm tra `state.StudentUnloadUtc < startUtc` / `state.TeacherUnloadUtc < startUtc` -> xóa `GioVao` + `UnloadUtc` + `AliveUtc` và `SaveChangesAsync`.
    - Tính `studentPresent = GioVaoHocSinh.HasValue && !state.StudentAbsent` và `teacherPresent = GioVaoGiaoVien.HasValue && !state.TeacherAbsent`.
-   - Thực thi 1 trong 4 nhánh (cả 2 có mặt / TH1 / TH2 / TH3).
-5. **Output & Nơi nhận Output:**
-   - Trả về `(bool Handled, string? Message)` cho `JoinSessionAsync` (để chặn join với `409` nếu ca đã đóng) và `AutoCompleteOverdueSessionsAsync` (để tăng `count` và đánh dấu `handledSessionIds`).
-   - Hàm bên ngoài được gọi: `db.SaveChangesAsync`; nội bộ `AsUtc`, `ParseSystemState`, `WithSystemState`, `AutoRefundNoShowSessionAsync`, `CompleteSessionInternalAsync`.
+   - Thực thi: Cả 2 có mặt (`STARTED_OK=1`), TH1 (`AutoRefundNoShowSessionInternalAsync(..., bothAbsent: false)`), TH2 (`CompleteSessionInternalAsync`), TH3 (`AutoRefundNoShowSessionInternalAsync(..., bothAbsent: true)`).
+5. **Output & Nơi nhận Output:** `(bool Handled, string? Message)`.
 
 ---
 
-#### Hàm 48: `AutoRefundNoShowSessionAsync`
+#### Hàm 48: `AutoRefundNoShowSessionInternalAsync`
 1. **Tên hàm, mức truy cập, vị trí dòng, chữ ký đầy đủ:**
    - Mức truy cập: `private`
-   - Vị trí: `L2007–L2180`
-   - Chữ ký: `private async Task<bool> AutoRefundNoShowSessionAsync(int sessionId, bool bothAbsent, CancellationToken ct)`
-2. **Nhiệm vụ:** Tự động hủy buổi học và hoàn 100% học phí về ví học sinh khi giáo viên vắng mặt đầu giờ hoặc cả hai bên đều vắng mặt (hoặc quá hạn 2h mà giáo viên không có mặt).
-3. **Input & Nguồn cung cấp Input:**
-   - `sessionId` (`int`), `bothAbsent` (`bool`), `ct`: gọi từ Pass 2 của `AutoCompleteOverdueSessionsAsync` (`L1868`) và TH1/TH3 của `EvaluateInitial15MinNoShowForSessionAsync` (`L1984`, `L2001`).
-4. **Logic xử lý chi tiết:**
-   - Nạp lại `session` từ DB và tái kiểm tra điều kiện (`!DaHoanThanhNghiemThu`, `!teacherPresent`, `DatLich` ở trạng thái `DaDat`/`DangDienRa`, không có yêu cầu hủy chờ/đã duyệt).
-   - Xác định `actorUserId`: nếu `bothAbsent` ưu tiên `studentUserId`, ngược lại ưu tiên `teacherUserId`.
-   - Mở transaction `tx` (nếu relational) và sao lưu giá trị cũ của `existingCancel` (nếu trước đó từng có `YeuCauHuyBuoi` bị `TuChoi`) để phục hồi thủ công nếu InMemory hoàn tiền thất bại.
-   - Tạo mới hoặc cập nhật `YeuCauHuyBuoi` (`TrangThai = DaDuyet`, `DaDuyet = true`, `SoTienDuocHoan = booking.GiaTien`, `DungHan = true`), `SaveChangesAsync(ct)`.
-   - Gọi `walletService.HoanTienHuyLichAsync(yc.MaYeuCauHuy, booking.MaDatLich, booking.GiaTien, ct, lyDoMoTa: noShowDesc)`. Nếu thất bại: rollback transaction (hoặc khôi phục `YeuCauHuyBuoi` trong InMemory), log warning, trả `false`.
-   - Cập nhật `booking.TrangThai = DaHuy`, `slot.TrangThai = DaHuy`, `session.TrangThai = TrangThaiPhienHoc.VangMat`, làm sạch `GhiChuBuoiHoc`, `SaveChangesAsync(ct)` và `tx?.CommitAsync(ct)`.
-   - Gửi thông báo qua `SafeNotifyAsync` tới cả học sinh và giáo viên theo từng kịch bản (`bothAbsent` hoặc GV vắng).
-5. **Output & Nơi nhận Output:**
-   - Trả về `Task<bool>` (`true` nếu hoàn tiền và hủy thành công).
-   - Hàm bên ngoài được gọi: `IWalletService.HoanTienHuyLichAsync` (`DONET_Academy.Infrastructure/Services/WalletService.cs`, L354+), `INotificationService.TaoThongBaoAsync` (qua `SafeNotifyAsync`), `db.Database.BeginTransactionAsync`, `db.SaveChangesAsync`, `db.ChangeTracker.Clear()`, `ILogger.LogWarning/LogError`; nội bộ `ParseSystemState`, `NextRowVersion`, `StripSystemTags`.
+   - Vị trí: `L2482–L2656`
+   - Chữ ký: `private async Task<bool> AutoRefundNoShowSessionInternalAsync(int sessionId, bool bothAbsent, CancellationToken ct)`
+2. **Nhiệm vụ:** Tự động hủy buổi học và hoàn 100% học phí về ví học sinh khi GV hoặc cả hai vắng mặt (hàm caller bắt buộc giữ `TutoringConcurrencyLocks.GetBookingLock(maDatLich)`). Ghi chú giao dịch hoàn tiền luôn chứa cả `[DatLich:#{booking.MaDatLich}] [YeuCauHuy:#{yc.MaYeuCauHuy}]` để truy vết chuẩn hóa.
+3. **Input & Nguồn cung cấp Input:** `sessionId`, `bothAbsent`, `ct` từ Pass 2 và `EvaluateInitial15MinNoShowForSessionAsync`.
+4. **Logic xử lý chi tiết:** Nạp lại từ DB, tạo/cập nhật `YeuCauHuyBuoi`, gọi `walletService.HoanTienHuyLichAsync`, cập nhật `DaHuy`/`VangMat`, gửi `SafeNotifyAsync` tới HS và GV.
+5. **Output & Nơi nhận Output:** `Task<bool>`.
 
 ---
 
-#### Hàm 49: `AutoRefundTeacherLeaveViolationAsync`
+#### Hàm 49: `AutoRefundTeacherLeaveViolationInternalAsync`
 1. **Tên hàm, mức truy cập, vị trí dòng, chữ ký đầy đủ:**
    - Mức truy cập: `private`
-   - Vị trí: `L2182–L2350`
-   - Chữ ký: `private async Task<bool> AutoRefundTeacherLeaveViolationAsync(int sessionId, DateTime gvLeftAtUtc, CancellationToken ct)`
-2. **Nhiệm vụ:** Xử lý vi phạm khi giáo viên đã điểm danh vào phòng nhưng tạm rời phòng >= 30 phút (và rời trước `ThoiGianKetThuc`): đóng ca, ghi nhận vi phạm và hoàn tiền bảo vệ học sinh (100% nếu rời trước mốc 50% thời lượng buổi học, 60% nếu rời từ mốc 50% thời lượng trở đi).
-3. **Input & Nguồn cung cấp Input:**
-   - `sessionId` (`int`), `gvLeftAtUtc` (`DateTime`), `ct`: gọi từ `JoinSessionAsync` (`L1138`) và Pass 1A của `AutoCompleteOverdueSessionsAsync` (`L1745`).
-4. **Logic xử lý chi tiết:**
-   - Nạp lại `session` từ DB; kiểm tra `!DaHoanThanhNghiemThu`, `GioVaoGiaoVien != null`.
-   - **Chống race condition với Rejoin:** đọc lại `latestGvLeft = ParseTeacherLeaveTime(session.GhiChuBuoiHoc)`; nếu không còn tag hoặc `< 30` phút -> trả `false`.
-   - Kiểm tra `booking` (`DaDat`/`DangDienRa`), yêu cầu hủy (null hoặc `TuChoi`), `slot != null` và `AsUtc(latestGvLeft.Value) < AsUtc(slot.ThoiGianKetThuc)`.
-   - Tính mốc 50% thời lượng:
-     `halfTime = AsUtc(slot.ThoiGianBatDau) + TimeSpan.FromTicks((slot.ThoiGianKetThuc - slot.ThoiGianBatDau).Ticks / 2);`
-     - `isBeforeHalf = AsUtc(latestGvLeft.Value) < halfTime;`
-     - `refundAmount = isBeforeHalf ? booking.GiaTien : Math.Round(booking.GiaTien * 0.60m, 0, MidpointRounding.AwayFromZero);`
-     - `refundPercent = isBeforeHalf ? 100 : 60;`
-   - Mở transaction `tx` (nếu relational), tạo/cập nhật `YeuCauHuyBuoi` (`DaDuyet = true`, `DungHan = isBeforeHalf`, `SoTienDuocHoan = refundAmount`), `SaveChangesAsync(ct)`.
-   - Gọi `walletService.HoanTienHuyLichAsync(yc.MaYeuCauHuy, booking.MaDatLich, refundAmount, ct, lyDoMoTa: ...)`. (Lưu ý: nếu `refundAmount < escrow.SoTien`, bên trong `WalletService.HoanTienHuyLichAsync` sẽ hoàn 60% cho HS và tất toán phần còn lại). Thất bại -> rollback/khôi phục InMemory, trả `false`.
-   - Chuyển `booking.TrangThai = DaHuy`, `slot.TrangThai = DaHuy`, `session.TrangThai = VangMat`, ghép ghi chú vi phạm (cắt tối đa 500 ký tự), `SaveChangesAsync(ct)` và `tx?.CommitAsync(ct)`.
-   - Gửi `SafeNotifyAsync` cho học sinh và giáo viên.
-5. **Output & Nơi nhận Output:**
-   - Trả về `Task<bool>` (`true` nếu xử lý vi phạm & hoàn tiền thành công).
-   - Hàm bên ngoài được gọi: `IWalletService.HoanTienHuyLichAsync`, `INotificationService.TaoThongBaoAsync` (qua `SafeNotifyAsync`), `db.Database.BeginTransactionAsync`, `db.SaveChangesAsync`, `db.ChangeTracker.Clear()`, `ILogger.LogWarning/LogError`; nội bộ `ParseTeacherLeaveTime`, `AsUtc`, `NextRowVersion`, `StripSystemTags`.
+   - Vị trí: `L2658–L2843`
+   - Chữ ký: `private async Task<bool> AutoRefundTeacherLeaveViolationInternalAsync(int sessionId, DateTime gvLeftAtUtc, CancellationToken ct)`
+2. **Nhiệm vụ:** Xử lý vi phạm khi giáo viên tạm rời phòng `>= 30 phút` (caller phải giữ `BookingLock`), kèm 2 lớp bảo vệ mới:
+   - **`CRITICAL-1` (Ngưỡng 96%):** Nếu `gvLeftUtc >= GetRequiredCompletionUtc(start, end)` -> xóa `TeacherLeaveUtc`/`TeacherUnloadUtc`/`TeacherAbsent`, `SaveChangesAsync` và trả `false` (không phạt).
+   - **`HIGH-2` (HS rời trước):** Nếu `StudentLeaveUtc <= gvLeftUtc` -> trả `false` (không phạt giáo viên vì học sinh đã rời bỏ trước).
+3. **Input & Nguồn cung cấp Input:** `sessionId`, `gvLeftAtUtc`, `ct` từ `JoinSessionAsync` và Pass 1A `AutoCompleteOverdueSessionsAsync`.
+4. **Logic xử lý chi tiết:** Kiểm tra tái xác nhận `latestState.TeacherLeaveUtc` >= 30 phút, kiểm tra `< requiredAt` và `!studentLeftEarlier`, tính hoàn 100% (`< 50%`) hoặc 60% (`>= 50%`), gọi `walletService.HoanTienHuyLichAsync` với mô tả chứa `[DatLich:#...] [YeuCauHuy:#...]`, cập nhật trạng thái `DaHuy`/`VangMat`, gửi `SafeNotifyAsync`.
+5. **Output & Nơi nhận Output:** `Task<bool>`.
 
 ---
 
-### Nhóm G: Module 8 — Đánh Giá Buổi Học (`L2352–L2532`)
+### Nhóm G: Module 8 — Đánh Giá Buổi Học (`L2845–L3034`)
 
 #### Hàm 50: `CreateReviewAsync`
 1. **Tên hàm, mức truy cập, vị trí dòng, chữ ký đầy đủ:**
    - Mức truy cập: `public` (triển khai `ITutoringService.CreateReviewAsync`)
-   - Vị trí: `L2352–L2485`
+   - Vị trí: `L2845–L2986`
    - Chữ ký: `public async Task<Tv4ServiceResult<ReviewDto>> CreateReviewAsync(int maHoSoHocSinh, CreateReviewRequest request, CancellationToken ct = default)`
-2. **Nhiệm vụ:** Cho phép học sinh gửi đánh giá sao (1–5) và bình luận cho một buổi học đã hoàn thành mà cả giáo viên và học sinh đều đã điểm danh tham gia; đồng thời tính lại `DanhGiaTB` trên `HoSoGiaoVien` (có cơ chế retry Optimistic Concurrency tối đa 3 lần) và gửi thông báo cho giáo viên.
+2. **Nhiệm vụ:** Cho phép học sinh gửi đánh giá sao (1–5) và bình luận cho buổi học đã hoàn thành, kiểm tra `SoSao` hợp lệ và chặn học sinh vắng mặt hoặc rời bỏ giữa chừng (`UX-LOGIC-3`).
 3. **Input & Nguồn cung cấp Input:**
-   - `maHoSoHocSinh` (`int`), `request` (`CreateReviewRequest`), `ct`: từ `TutoringReviewsController.CreateReview` (`POST api/tutoring/reviews`, `[Authorize(Roles = Tv1Roles.Student)]`, `DONET_Academy.Backend/Controllers/Tv4/TutoringReviewsController.cs`, L13–L18), nguồn từ `Student/TutorsController.SubmitReview` (`DONET_Academy.Web/Areas/Student/Controllers/TutorsController.cs`, L91–L100).
+   - `maHoSoHocSinh` (`int`), `request` (`CreateReviewRequest`), `ct`: từ `TutoringReviewsController.CreateReview` -> `Student/TutorsController.SubmitReview`.
 4. **Logic xử lý chi tiết:**
-   - Nạp `booking` theo `request.MaDatLich` kèm `HoSoHocSinh.NguoiDung`, `LichRanhGiaoVien.MonHoc`, `LichRanhGiaoVien.HoSoGiaoVien.NguoiDung`, `PhienHoc1V1`, `DanhGia`.
-   - Kiểm tra điều kiện:
-     - `booking == null` -> `404`.
-     - `booking.MaHoSoHocSinh != maHoSoHocSinh` -> `403`.
-     - `booking.TrangThai != TrangThaiDatLich.HoanThanh` -> `400`.
-     - `PhienHoc1V1 == null || GioVaoGiaoVien == null` -> `400` (GV chưa dạy không được đánh giá).
-     - `PhienHoc1V1.GioVaoHocSinh == null` -> `400` (HS chưa điểm danh không được đánh giá).
-     - `booking.DanhGia != null` -> `409` (chỉ đánh giá 1 lần).
-   - Mở `tx` (nếu relational):
-     - Thêm `DanhGia` mới (`SoSao`, `BinhLuan?.Trim()`, `NgayDanhGia = DateTime.UtcNow`) và `SaveChangesAsync(ct)` (`reviewSaved = true`).
-     - Nếu `teacher != null`: vòng lặp tối đa `maxAttempts = 3` tính `avg = await db.DanhGias.Where(...).AverageAsync(r => (double)r.SoSao, ct)`, gán `teacher.DanhGiaTB = Math.Round(avg, 2)` (và `NextRowVersion()` nếu non-relational), `SaveChangesAsync(ct)`. Nếu gặp `DbUpdateConcurrencyException` khi `attempt < 3` thì `ReloadAsync(ct)` và tính lại.
-     - `tx?.CommitAsync(ct)`.
-   - Catch `DbUpdateConcurrencyException` (`409`), `DbUpdateException` (`409`), `Exception` (`500`) — rollback transaction hoặc hoàn tác thủ công `DanhGia` & trạng thái `teacher` trong InMemory.
-   - Gọi `SafeNotifyAsync` thông báo tới `teacher.MaNguoiDung`.
-5. **Output & Nơi nhận Output:**
-   - Trả về `Tv4ServiceResult<ReviewDto>` (`201` hoặc `400/403/404/409/500`) về `TutoringReviewsController.CreateReview` -> `Student/TutorsController.SubmitReview`.
-   - Hàm bên ngoài được gọi: `INotificationService.TaoThongBaoAsync` (qua `SafeNotifyAsync`), `db.Database.BeginTransactionAsync`, `db.DanhGias.AverageAsync/Add/Remove`, `db.Entry(...).ReloadAsync`, `db.SaveChangesAsync`, `ILogger.LogWarning/LogError`; nội bộ `NextRowVersion`, `MapReview`.
+   - Kiểm tra `request.SoSao is < 1 or > 5` -> `400`.
+   - Nạp `booking`, kiểm tra `404`/`403`/`HoanThanh`/`GioVaoGiaoVien != null`/`GioVaoHocSinh != null`.
+   - Giải mã `sessionState = ParseSystemState(booking.PhienHoc1V1.GhiChuBuoiHoc)`: nếu `sessionState.StudentAbsent || sessionState.StudentDropped` -> trả `400` ("Bạn không thể đánh giá buổi học đã vắng mặt hoặc rời phòng bỏ dở quá quy định.").
+   - Chống đánh giá trùng (`409`), lưu `DanhGia`, tính lại `HoSoGiaoVien.DanhGiaTB` trong vòng lặp retry `maxAttempts = 3` chống `DbUpdateConcurrencyException`, commit và `SafeNotifyAsync` tới giáo viên.
+5. **Output & Nơi nhận Output:** `Tv4ServiceResult<ReviewDto>` (`201` hoặc `400/403/404/409/500`).
 
 ---
 
 #### Hàm 51: `GetTeacherReviewsAsync`
 1. **Tên hàm, mức truy cập, vị trí dòng, chữ ký đầy đủ:**
    - Mức truy cập: `public` (triển khai `ITutoringService.GetTeacherReviewsAsync`)
-   - Vị trí: `L2487–L2499`
+   - Vị trí: `L2988–L3000`
    - Chữ ký: `public async Task<List<ReviewDto>> GetTeacherReviewsAsync(int maHoSoGiaoVien, CancellationToken ct = default)`
 2. **Nhiệm vụ:** Lấy toàn bộ danh sách đánh giá của một giáo viên cụ thể theo thứ tự mới nhất trước.
-3. **Input & Nguồn cung cấp Input:**
-   - `maHoSoGiaoVien` (`int`), `ct`: từ `TutoringReviewsController.GetTeacherReviews` (`GET api/tutoring/reviews/teacher/{teacherId}`, `AllowAnonymous`, `DONET_Academy.Backend/Controllers/Tv4/TutoringReviewsController.cs`, L20–L22).
-4. **Logic xử lý chi tiết:**
-   - Truy vấn `db.DanhGias.AsNoTracking()` Include `DatLich.HoSoHocSinh.NguoiDung`, `DatLich.LichRanhGiaoVien.MonHoc`, `DatLich.LichRanhGiaoVien.HoSoGiaoVien.NguoiDung`.
-   - Lọc `r.DatLich != null && r.DatLich.LichRanhGiaoVien != null && r.DatLich.LichRanhGiaoVien.MaHoSoGiaoVien == maHoSoGiaoVien`.
-   - Sắp xếp giảm dần theo `NgayDanhGia` và map qua `MapReview`.
-5. **Output & Nơi nhận Output:**
-   - Trả về `List<ReviewDto>` về `TutoringReviewsController.GetTeacherReviews` (HTTP 200 OK JSON).
-   - Hàm bên ngoài được gọi: EF Core `ToListAsync` trên `db.DanhGias`; nội bộ `MapReview`.
+3. **Input & Nguồn cung cấp Input:** `maHoSoGiaoVien`, `ct` từ `TutoringReviewsController.GetTeacherReviews`.
+4. **Logic xử lý chi tiết:** Truy vấn `db.DanhGias.AsNoTracking()` lọc theo `MaHoSoGiaoVien`, sắp xếp giảm dần theo `NgayDanhGia`, map qua `MapReview`.
+5. **Output & Nơi nhận Output:** `List<ReviewDto>`.
 
 ---
 
 #### Hàm 52: `GetAdminReviewsAsync`
 1. **Tên hàm, mức truy cập, vị trí dòng, chữ ký đầy đủ:**
    - Mức truy cập: `public` (triển khai `ITutoringService.GetAdminReviewsAsync`)
-   - Vị trí: `L2501–L2532`
-   - Chữ ký:
-     ```csharp
-     public async Task<List<ReviewDto>> GetAdminReviewsAsync(
-         int? maDatLich = null,
-         int? teacherId = null,
-         int? studentId = null,
-         int? minStars = null,
-         int? maxStars = null,
-         CancellationToken ct = default)
-     ```
-2. **Nhiệm vụ:** Truy vấn toàn bộ đánh giá buổi học 1-1 trên hệ thống cho Admin tra cứu với bộ lọc mã đặt lịch, giáo viên, học sinh và khoảng số sao (`minStars`–`maxStars`).
-3. **Input & Nguồn cung cấp Input:**
-   - `maDatLich`, `teacherId`, `studentId`, `minStars`, `maxStars`, `ct`: từ `TutoringReviewsController.GetAdminReviews` (`GET api/tutoring/reviews/admin`, `[Authorize(Roles = Tv1Roles.Admin)]`, `DONET_Academy.Backend/Controllers/Tv4/TutoringReviewsController.cs`, L24–L32), nguồn từ `Admin/TutoringController.Reviews` (`DONET_Academy.Web/Areas/Admin/Controllers/TutoringController.cs`, L179–L181).
-4. **Logic xử lý chi tiết:**
-   - Truy vấn `db.DanhGias.AsNoTracking()` kèm Include thông tin học sinh, môn học, giáo viên.
-   - Lọc lần lượt theo `maDatLich`, `teacherId`, `studentId`, `SoSao >= minStars`, `SoSao <= maxStars`.
-   - Sắp xếp giảm dần theo `NgayDanhGia` và map qua `MapReview`.
-5. **Output & Nơi nhận Output:**
-   - Trả về `List<ReviewDto>` về `TutoringReviewsController.GetAdminReviews` -> `Admin/TutoringController.Reviews` -> `Areas/Admin/Views/Tutoring/Reviews.cshtml`.
-   - Hàm bên ngoài được gọi: EF Core `ToListAsync` trên `db.DanhGias`; nội bộ `MapReview`.
+   - Vị trí: `L3002–L3034`
+   - Chữ ký: `public async Task<List<ReviewDto>> GetAdminReviewsAsync(int? maDatLich = null, int? teacherId = null, int? studentId = null, int? minStars = null, int? maxStars = null, CancellationToken ct = default)`
+2. **Nhiệm vụ:** Truy vấn toàn bộ đánh giá buổi học 1-1 cho Admin tra cứu với bộ lọc mã đặt lịch, giáo viên, học sinh và khoảng số sao (`minStars`–`maxStars`).
+3. **Input & Nguồn cung cấp Input:** từ `TutoringReviewsController.GetAdminReviews` -> `Admin/TutoringController.Reviews`.
+4. **Logic xử lý chi tiết:** Lọc tuần tự trên `db.DanhGias.AsNoTracking()`, sắp xếp giảm dần theo `NgayDanhGia`, map qua `MapReview`.
+5. **Output & Nơi nhận Output:** `List<ReviewDto>`.
 
 
 ---
@@ -2172,33 +2071,25 @@ Tài liệu này phân tích chi tiết 100% mã nguồn của 2 dịch vụ c�
 - **Output & Nơi nhận Output:** `Tv4ServiceResult<CancelPolicyDto>` với status `201` khi thành công (`Ok(MapPolicy(newPolicy), ..., 201)`), hoặc `400`/`500` khi lỗi -> trả về `TutoringCancellationsController.UpdatePolicy`.
 
 ### 1.11. `RequestCancellationAsync(...)`
-- **Chữ ký & Vị trí:** `public async Task<Tv4ServiceResult<CancellationDto>> RequestCancellationAsync(int maNguoiDung, string role, CreateCancellationRequest request, CancellationToken ct = default)` (Dòng 169–334)
-- **Nhiệm vụ chính:** Tiếp nhận yêu cầu hủy buổi học 1-1 từ Học sinh, Giáo viên hoặc Admin; kiểm tra điều kiện hợp lệ, tính `DungHan` và `SoTienDuocHoan`, lưu `YeuCauHuyBuoi` ở trạng thái `ChoDuyet` (Phương án A: luôn chờ Admin duyệt, chưa đụng ví) và gửi thông báo cho đối tác + tất cả Admin.
+- **Chữ ký & Vị trí:** `public async Task<Tv4ServiceResult<CancellationDto>> RequestCancellationAsync(int maNguoiDung, string role, CreateCancellationRequest request, CancellationToken ct = default)` (Dòng 169–377)
+- **Nhiệm vụ chính:** Tiếp nhận yêu cầu hủy buổi học 1-1 từ Học sinh, Giáo viên hoặc Admin dưới khóa đồng thời `TutoringConcurrencyLocks.GetBookingLock(request.MaDatLich)`; kiểm tra điều kiện hợp lệ (bao gồm chặn spam gửi lại khi yêu cầu trước bị `TuChoi` đã vào cửa sổ `-15 phút`), tính `DungHan` và `SoTienDuocHoan`, lưu `YeuCauHuyBuoi` ở trạng thái `ChoDuyet` (Phương án A: luôn chờ Admin duyệt, chưa đụng ví) và gửi thông báo cho đối tác + tất cả Admin (cả legacy `TaiKhoan_VaiTros` lẫn ASP.NET Identity `UserRoles`).
 - **Input & Nguồn cấp Input:** `maNguoiDung` (claim `donet:user`), `role` (`CurrentRole` từ `TutoringCancellationsController.RequestCancellation`), `CreateCancellationRequest(MaDatLich, LyDoHuy)` (nguồn Web: `Student/TutorsController.RequestCancel`, `Teacher/ClassroomsController.RequestCancel`, `ClassroomController.CancelByTeacher`).
 - **Logic xử lý chi tiết:**
-  1. Kiểm tra `lyDoHuy = (request.LyDoHuy ?? string.Empty).Trim()` phải `>= 5` ký tự, ngược lại Fail `400`.
-  2. Tải `DatLich` kèm `HoSoHocSinh.NguoiDung`, `LichRanhGiaoVien.MonHoc`, `LichRanhGiaoVien.HoSoGiaoVien.NguoiDung`, `ChinhSachHuy`, `YeuCauHuyBuoi`, `PhienHoc1V1`. Nếu không có -> Fail `404`.
-  3. Kiểm tra quyền: `isStudent = booking.HoSoHocSinh?.MaNguoiDung == maNguoiDung`; `isTeacher = booking.LichRanhGiaoVien?.HoSoGiaoVien?.MaNguoiDung == maNguoiDung`. Nếu `!isStudent && !isTeacher && role != Tv1Roles.Admin` -> Fail `403`.
-  4. Kiểm tra trạng thái lịch: nếu `booking.TrangThai` là `HoanThanh` hoặc `DaHuy`, hoặc `booking.PhienHoc1V1?.DaHoanThanhNghiemThu == true` -> Fail `400`.
-  5. Kiểm tra trùng yêu cầu: nếu `booking.YeuCauHuyBuoi != null` và `TrangThai` là `ChoDuyet` hoặc `DaDuyet` -> Fail `409`. (Nếu trước đó bị `TuChoi` thì cho phép gửi lại bằng cách tái sử dụng bản ghi).
-  6. Kiểm tra mốc thời gian theo vai trò (`now = DateTime.UtcNow`, `slotStart`, `slotEnd` mặc định `slotStart.AddMinutes(90)`):
-     - Học sinh (không phải GV/Admin): cấm hủy nếu `booking.TrangThai == TrangThaiDatLich.DangDienRa || slotStart <= now` -> Fail `400`.
-     - Giáo viên (không phải Admin): cấm hủy nếu `slotEnd <= now` -> Fail `400`.
-  7. Xác định chính sách áp dụng `policy`: ưu tiên `booking.ChinhSachHuy` (snapshot gắn lúc đặt lịch); nếu null mới fallback sang `ChinhSachHuys` active mới nhất hoặc `new ChinhSachHuy()`.
-  8. Tính công thức hoàn tiền:
-     - `isTeacherOrAdmin = isTeacher || role == Tv1Roles.Admin`
-     - `dungHan = isTeacherOrAdmin || policy.DuDieuKienHoan(slotStart, now)` (trong `ChinhSachHuy.cs`, dòng 48–49: `(thoiGianBatDauBuoiHoc - thoiDiemYeuCau).TotalHours >= SoGioTruocBuoiHoc`)
-     - `tiLeHoan = isTeacherOrAdmin ? 1.0 : (dungHan ? policy.TiLeHoanTien : 0.0)`
-     - `refundAmount = Math.Round(booking.GiaTien * (decimal)tiLeHoan, 0, MidpointRounding.AwayFromZero)`
-  9. Tạo mới hoặc tái sử dụng `YeuCauHuyBuoi` với `TrangThai = TrangThaiYeuCauHuy.ChoDuyet`, `DaDuyet = false`, `NguoiDuyet = null`, `ThoiGianHuy = now`, `SoTienDuocHoan = refundAmount`, `DungHan = dungHan`; gọi `db.SaveChangesAsync(ct)`.
-  10. Gửi thông báo qua `SafeNotifyAsync`:
-      - Nếu Admin hủy hộ (`!isStudent && !isTeacher`): báo cho cả `studentUserId` và `teacherUserId` (nếu khác `maNguoiDung`).
-      - Nếu Học sinh hoặc Giáo viên hủy: báo cho bên đối tác (`counterpartyId`).
-      - Truy vấn danh sách `adminUserIds` qua `VaiTros` (`TenVaiTro == Tv1Roles.Admin`) -> `TaiKhoan_VaiTros` -> `NguoiDungs` và gửi thông báo tóm tắt (`adminSummary`) cho từng Admin.
-- **Output & Nơi nhận Output:** `Tv4ServiceResult<CancellationDto>` với status `201` (`Ok(dto, msg, 201)`), trả về `TutoringCancellationsController.RequestCancellation` (rồi trả JSON cho Web BFF Controller).
+  1. Kiểm tra `lyDoHuy = (request.LyDoHuy ?? string.Empty).Trim()` phải `>= 5` ký tự -> Fail `400`.
+  2. Lấy khóa `bookingLock = TutoringConcurrencyLocks.GetBookingLock(request.MaDatLich)` (`WaitAsync`/`Release`):
+     - Tải `DatLich` kèm `HoSoHocSinh.NguoiDung`, `LichRanhGiaoVien.MonHoc`, `LichRanhGiaoVien.HoSoGiaoVien.NguoiDung`, `ChinhSachHuy`, `YeuCauHuyBuoi`, `PhienHoc1V1` (null -> `404`).
+     - Kiểm tra quyền (`403` nếu không phải HS, GV hoặc Admin).
+     - Kiểm tra trạng thái lịch (`HoanThanh`, `DaHuy`, hoặc `DaHoanThanhNghiemThu == true` -> `400`).
+     - Kiểm tra trùng yêu cầu: `existingCancel.TrangThai is ChoDuyet or DaDuyet` -> `409`.
+     - **Chống spam gửi lại (`L280–287`):** Nếu `existingCancel != null && existingCancel.TrangThai == TrangThaiYeuCauHuy.TuChoi && now >= slotStart.AddMinutes(-15)` -> trả **`409 Conflict`** ("Yêu cầu hủy của bạn đã bị quản trị viên từ chối trước đó, không thể gửi lại khi sắp đến giờ học.").
+     - Kiểm tra mốc thời gian theo vai trò: HS cấm hủy nếu `DangDienRa || slotStart <= now` (`400`); GV cấm hủy nếu `slotEnd <= now` (`400`).
+     - Xác định chính sách `policy` (`booking.ChinhSachHuy` snapshot hoặc bản active mới nhất), tính `isTeacherOrAdmin`, `dungHan`, `tiLeHoan`, `refundAmount`.
+     - Tạo mới hoặc tái sử dụng `YeuCauHuyBuoi` ở `ChoDuyet`, `SaveChangesAsync(ct)`, map `CancellationDto` và câu thông báo `msg`.
+  3. Ngoài khóa `bookingLock`: gửi thông báo cho đối phương (hoặc cả 2 bên nếu Admin hủy hộ), gộp danh sách `adminUserIds` từ **cả** bảng legacy (`TaiKhoan_VaiTros`) và ASP.NET Identity (`Users`/`UserRoles`/`Roles`) và gửi `SafeNotifyAsync` tới từng Admin.
+- **Output & Nơi nhận Output:** `Tv4ServiceResult<CancellationDto>` với status `201` (hoặc `400/403/404/409`), trả về `TutoringCancellationsController.RequestCancellation` (rồi trả JSON cho Web BFF Controller).
 
 ### 1.12. `GetAllCancellationsAsync(...)`
-- **Chữ ký & Vị trí:** `public async Task<List<CancellationDto>> GetAllCancellationsAsync(string? statusFilter = null, CancellationToken ct = default)` (Dòng 336–376)
+- **Chữ ký & Vị trí:** `public async Task<List<CancellationDto>> GetAllCancellationsAsync(string? statusFilter = null, CancellationToken ct = default)` (Dòng 379–419)
 - **Nhiệm vụ chính:** Lấy danh sách toàn bộ yêu cầu hủy buổi học cho màn hình Kiểm duyệt Admin, có hỗ trợ lọc theo trạng thái.
 - **Input & Nguồn cấp Input:** `statusFilter` (`string?`, ví dụ `"ChoDuyet"`, `"DaDuyet"`, `"TuChoi"`) từ `TutoringCancellationsController.GetAllForAdmin`.
 - **Logic xử lý chi tiết:**
@@ -2211,38 +2102,23 @@ Tài liệu này phân tích chi tiết 100% mã nguồn của 2 dịch vụ c�
 - **Output & Nơi nhận Output:** `List<CancellationDto>`, trả về `TutoringCancellationsController.GetAllForAdmin` -> `Admin/ModerationController.Index`.
 
 ### 1.13. `ReviewCancellationAsync(...)`
-- **Chữ ký & Vị trí:** `public async Task<Tv4ServiceResult<CancellationDto>> ReviewCancellationAsync(int adminUserId, int maYeuCauHuy, ReviewCancellationRequest request, CancellationToken ct = default)` (Dòng 378–573)
-- **Nhiệm vụ chính:** Admin phê duyệt (`Approve = true`) hoặc từ chối (`Approve = false`) một yêu cầu hủy buổi học; thực hiện hoàn tiền/quyết toán ví thông qua `IWalletService`, cập nhật trạng thái `YeuCauHuyBuoi`, `DatLich`, `LichRanhGiaoVien`, `PhienHoc1V1` và thông báo cho các bên liên quan.
+- **Chữ ký & Vị trí:** `public async Task<Tv4ServiceResult<CancellationDto>> ReviewCancellationAsync(int adminUserId, int maYeuCauHuy, ReviewCancellationRequest request, CancellationToken ct = default)` (Dòng 421–702)
+- **Nhiệm vụ chính:** Admin phê duyệt (`Approve = true`) hoặc từ chối (`Approve = false`) một yêu cầu hủy buổi học 1-1 dưới khóa đồng thời `TutoringConcurrencyLocks.GetBookingLock(maDatLich)`; đảm bảo chỉ chặn `HoanThanh`/`DaHuy` khi `Approve == true` (để vẫn đóng được các yêu cầu `ChoDuyet` mồ côi), gắn mốc `[SYS:GV_ROI=...]` nếu từ chối yêu cầu hủy giữa ca của giáo viên (`CRITICAL-3`), thực hiện hoàn tiền/quyết toán ví và thông báo ngoài khóa.
 - **Input & Nguồn cấp Input:** `adminUserId` (claim `donet:user`), `maYeuCauHuy` (route `{id}`), `ReviewCancellationRequest(Approve, GhiChu)` từ `TutoringCancellationsController.ReviewCancellation` (nguồn Web: `Admin/ModerationController.ReviewCancellation`).
 - **Logic xử lý chi tiết:**
-  1. Load `YeuCauHuyBuoi` kèm `HoanTien`, `DatLich`, `HoSoHocSinh.NguoiDung`, `LichRanhGiaoVien.MonHoc`, `LichRanhGiaoVien.HoSoGiaoVien.NguoiDung`, `ChinhSachHuy`, `PhienHoc1V1`.
-  2. Kiểm tra điều kiện:
-     - `yc?.DatLich == null` -> Fail `404`.
-     - `yc.TrangThai != TrangThaiYeuCauHuy.ChoDuyet` -> Fail `409`.
-     - `yc.DatLich.TrangThai` là `HoanThanh` / `DaHuy`, hoặc `PhienHoc1V1?.DaHoanThanhNghiemThu == true` -> Fail `409`.
-     - Nếu `request.Approve == true` và người gửi hủy là chính học sinh (`yc.MaNguoiDungHuy == studentUserIdCheck`) trong khi cả học sinh và giáo viên đều đã điểm danh (`GioVaoHocSinh != null && GioVaoGiaoVien != null`) -> Fail `409` ("Hai bên đã điểm danh tham gia buổi học này, không thể duyệt hủy hoàn tiền cho học sinh.").
-  3. Lấy `effectivePolicy` và `policyHours` để soạn nội dung thông báo.
-  4. Mở transaction nếu `db.Database.IsRelational()`.
-  5. **Nhánh `request.Approve == true` (Phê duyệt hủy):**
-     - **Xử lý dòng tiền TRƯỚC khi đổi trạng thái DB** (chú thích dòng 433–434 nhằm an toàn cho chế độ In-Memory không hỗ trợ rollback transaction):
-       - Nếu `yc.SoTienDuocHoan > 0`: xây dựng `lyDoMoTa` phù hợp (GV hủy / Admin hủy / hoàn một phần / hoàn theo chính sách) và gọi `walletService.HoanTienHuyLichAsync(yc.MaYeuCauHuy, booking.MaDatLich, yc.SoTienDuocHoan, ct, lyDoMoTa)`. (Lưu ý bên trong `WalletService`: nếu hoàn 100% sẽ giải phóng `KhoanTamGiu`, trừ `SoDuDongBang`, cộng `SoDuKhaDung` ví HS, tạo `GiaoDichVi` + `HoanTien`; nếu hoàn một phần sẽ hoàn phần đó cho HS và chia phần còn lại cho GV & sàn qua `PhanChiaDoanhThu`).
-       - Nếu `yc.SoTienDuocHoan == 0`: gọi `walletService.QuyetToanBuoiHocAsync(booking.MaDatLich, ct)` để giải phóng tiền tạm giữ và quyết toán cho giáo viên + sàn theo chính sách hoa hồng.
-     - Nếu `!walletRes.Success`: rollback tx (nếu có) và trả Fail `400`.
-     - Nếu `yc.SoTienDuocHoan == 0` và chưa có bản ghi `HoanTien` cho `yc.MaYeuCauHuy`, tạo thêm bản ghi `HoanTien` (`SoTienHoan = 0`, `MaGiaoDichVi = null`, `TrangThai = true`) để ghi nhận đã tất toán quy trình hoàn/hủy.
-     - Cập nhật trạng thái entity:
-       - `yc.TrangThai = TrangThaiYeuCauHuy.DaDuyet`, `yc.DaDuyet = true`, `yc.NguoiDuyet = adminUserId`.
-       - `booking.TrangThai = TrangThaiDatLich.DaHuy`, `booking.NguoiHuy = yc.MaNguoiDungHuy`.
-       - `slot.TrangThai = TrangThaiLichRanh.DaHuy` (kèm cập nhật `slot.RowVersion = NextRowVersion()` nếu non-relational). *(Theo comment dòng 483: Phương án A chuẩn UML `DatLich.MaLichRanh [UQ]`: đánh dấu slot là `DaHuy` thay vì mở lại `Trong`).*
-       - Nếu `booking.PhienHoc1V1 != null`: set `TrangThai = TrangThaiPhienHoc.VangMat`.
-     - `SaveChangesAsync`, commit transaction.
-     - Gửi thông báo qua `SafeNotifyAsync` tới `studentUserId` (phân biệt hoàn 100% / hoàn một phần / đúng hạn 0% / hủy muộn 0đ) và `teacherUserId`.
-     - Reload reference `yc.HoanTien` (`db.Entry(yc).Reference(x => x.HoanTien).LoadAsync(ct)`) và trả `Ok(MapCancellation(...))`.
-  6. **Nhánh `request.Approve == false` (Từ chối hủy):**
-     - Set `yc.TrangThai = TrangThaiYeuCauHuy.TuChoi`, `yc.DaDuyet = false`, `yc.NguoiDuyet = adminUserId`.
-     - `SaveChangesAsync`, commit transaction.
-     - Gửi `SafeNotifyAsync` cho `yc.MaNguoiDungHuy` báo buổi học vẫn diễn ra bình thường (kèm `request.GhiChu` nếu có).
-     - Trả `Ok(MapCancellation(...), "Đã từ chối yêu cầu hủy buổi học.")`.
-  7. Bắt `Exception`: rollback tx, log error, trả Fail `500`.
+  1. Tra cứu nhanh `maDatLich` (`AsNoTracking`) theo `maYeuCauHuy`; không thấy -> Fail `404`.
+  2. Lấy khóa `bookingLock = TutoringConcurrencyLocks.GetBookingLock(maDatLich.Value)` (`WaitAsync`/`Release`):
+     - Load `YeuCauHuyBuoi` cùng `DatLich` và các navigation, sau đó `ReloadAsync(ct)` cho `yc`, `DatLich`, `LichRanhGiaoVien`, `PhienHoc1V1` để chống stale entity từ ChangeTracker.
+     - Kiểm tra `yc.TrangThai != ChoDuyet` -> `409`.
+     - Chỉ khi `request.Approve == true` mới chặn `HoanThanh` / `DaHuy` / `DaHoanThanhNghiemThu == true` (`409`), giúp Admin vẫn từ chối được yêu cầu `ChoDuyet` còn treo sau khi ca đã tự đóng.
+     - Nếu `request.Approve == true` và HS gửi hủy nhưng cả hai bên đã điểm danh (`GioVaoHocSinh != null && GioVaoGiaoVien != null`) -> Fail `409`.
+  3. Mở transaction `tx` (nếu relational):
+     - **Nhánh `Approve == true`:** Xử lý dòng tiền ví (`HoanTienHuyLichAsync` hoặc `QuyetToanBuoiHocAsync`) trước khi chuyển `DaDuyet` / `DaHuy` / `VangMat`, commit và chuẩn bị thông báo (`notifyStudentMsg` khi hoàn một phần ghi rõ `"Phần còn lại ({remainingAmount:N0} đ trước phí nền tảng) đã được quyết toán vào ví..."`).
+     - **Nhánh `Approve == false`:**
+       - Set `yc.TrangThai = TuChoi`, `yc.DaDuyet = false`, `yc.NguoiDuyet = adminUserId`.
+       - **Xử lý GV hủy giữa ca (`CRITICAL-3`):** Nếu `booking.TrangThai == DangDienRa`, người gửi hủy là `teacherUserId`, `session != null && !DaHoanThanhNghiemThu && GioVaoGiaoVien.HasValue && now < endUtc` và ghi chú chưa có `[SYS:GV_ROI=`: chèn thêm `[SYS:GV_ROI={now:yyyyMMdd'T'HHmmss'Z'}]` vào `session.GhiChuBuoiHoc` (tối đa `500` ký tự) để buộc giáo viên phải quay lại phòng dạy hoặc chịu luật 30 phút.
+       - Commit và soạn `notifyRejectMsg` tự thích ứng theo `booking.TrangThai` (`HoanThanh`, `DaHuy`, hoặc `"Buổi học vẫn diễn ra bình thường."`).
+  4. Sau khi `bookingLock.Release()`: gửi `SafeNotifyAsync` tới `notifyStudentUserId`, `notifyTeacherUserId`, `notifyRejectUserId`.
 - **Output & Nơi nhận Output:** `Tv4ServiceResult<CancellationDto>` (`200`, `400`, `404`, `409`, `500`), trả về `TutoringCancellationsController.ReviewCancellation` -> `Admin/ModerationController.ReviewCancellation`.
 
 ---
@@ -2422,43 +2298,29 @@ Tài liệu này phân tích chi tiết 100% mã nguồn của 2 dịch vụ c�
   5. Ghép thành `List<ReportDto>`.
 - **Output & Nơi nhận Output:** `List<ReportDto>` -> `ModerationController.GetReports` -> `Admin/ModerationController.Index`.
 
-### 2.16. `ResolveReportAsync(...)`
-- **Chữ ký & Vị trí:** `public async Task<Tv4ServiceResult<ReportDto>> ResolveReportAsync(int adminUserId, int maBaoCao, ResolveReportRequest request, CancellationToken ct = default)` (Dòng 500–806)
-- **Nhiệm vụ chính:** Admin xử lý báo cáo vi phạm: bỏ qua (`HideContent = false`) hoặc xác nhận vi phạm (`HideContent = true`) để ẩn bài đăng/bình luận hoặc khóa tài khoản người dùng; nếu khóa tài khoản Giáo viên thì tự động hủy toàn bộ lịch dạy đang hoạt động, hoàn tiền 100% cho học sinh qua `IWalletService`, hủy các slot trống, đồng bộ các báo cáo `ChoXuLy` trùng đối tượng và gửi thông báo tới mọi bên liên quan.
-- **Input & Nguồn cấp Input:** `adminUserId` (claim `donet:user`), `maBaoCao` (route `{id}`), `ResolveReportRequest(HideContent, GhiChuXuLy)` từ `ModerationController.ResolveReport` (nguồn Web: `Admin/ModerationController.ResolveReport`).
+### 2.16. `ResolveReportAsync(...)` & `CancelAndRefundBookingForBanAsync(...)`
+- **Chữ ký & Vị trí:**
+  - `public async Task<Tv4ServiceResult<ReportDto>> ResolveReportAsync(int adminUserId, int maBaoCao, ResolveReportRequest request, CancellationToken ct = default)` (Dòng 501–846)
+  - `private async Task<(bool Success, bool Refunded, Tv4ServiceResult<ReportDto>? ErrorResult)> CancelAndRefundBookingForBanAsync(...)` (Dòng 848–967)
+- **Nhiệm vụ chính:** Admin xử lý báo cáo vi phạm (`HideContent = false` bỏ qua, hoặc `HideContent = true` để ẩn nội dung / khóa tài khoản):
+  - Khóa danh sách `MaDatLich` liên quan theo **thứ tự tăng dần (`SortedSet<int>`)** qua `TutoringConcurrencyLocks.GetBookingLock` để chống deadlock với background job và phòng học 1-1.
+  - Khi khóa tài khoản **Giáo viên**: hủy & hoàn tiền 100% các booking `DaDat`/`DangDienRa` chưa nghiệm thu (**bỏ qua** các ca `DangDienRa` đã dạy xong qua `ThoiGianKetThuc` mà cả 2 đã điểm danh), đồng thời hủy các slot `Trong`.
+  - Khi khóa tài khoản **Học sinh**: hủy & hoàn tiền các booking `DaDat` sắp tới (`ThoiGianBatDau > now`), đặt slot về `DaHuy` và thông báo cho giáo viên bị ảnh hưởng qua `affectedTeacherCancellations`.
+  - Đồng bộ chỉ khi `request.HideContent == true` (`relatedPendingReports`).
+- **Input & Nguồn cấp Input:** `adminUserId`, `maBaoCao`, `ResolveReportRequest(HideContent, GhiChuXuLy)` từ `ModerationController.ResolveReport` -> `Admin/ModerationController.ResolveReport`.
 - **Logic xử lý chi tiết:**
-  1. Load `BaoCaoViPham` kèm `NguoiDungBaoCao`:
-     - Không thấy -> Fail `404`.
-     - `report.TrangThai != TrangThaiBaoCao.ChoXuLy` -> Fail `409`.
-     - `LoaiDoiTuong` không thuộc `{"BaiDang", "BinhLuan", "NguoiDung"}` -> Fail `400`.
-  2. Tải đối tượng đích tùy theo `LoaiDoiTuong`:
-     - `"BaiDang"`: lấy `BaiDang` (không thấy -> Fail `404`).
-     - `"BinhLuan"`: lấy `BinhLuan` (không thấy -> Fail `404`).
-     - `"NguoiDung"`: lấy `NguoiDung` kèm `TaiKhoan` và `HoSoGiaoVien` (không thấy -> Fail `404`). Nếu `request.HideContent && await IsAdminUserAsync(...)` -> Fail `400` ("Không thể khóa tài khoản quản trị.").
-  3. Mở transaction nếu `db.Database.IsRelational()`.
-  4. **Nếu `request.HideContent == true`:**
-     - **Với `targetPost`:** set `DaXoaAn = true; TrangThai = false`.
-     - **Với `targetComment`:** set `DaXoaAn = true`.
-     - **Với `targetUser`:**
-       - Tạo `lockReason = note ?? $"Vi phạm cộng đồng: {report.LyDo}"` (cắt tối đa 500 ký tự).
-       - **Nếu người dùng có `HoSoGiaoVien`:**
-         - Tìm tất cả `DatLich` của giáo viên có trạng thái `DaDat` hoặc `DangDienRa` và chưa nghiệm thu (`PhienHoc1V1 == null || !PhienHoc1V1.DaHoanThanhNghiemThu`).
-         - Với mỗi `booking`:
-           - Tạo mới hoặc cập nhật `YeuCauHuyBuoi` ở trạng thái `DaDuyet`, `DaDuyet = true`, `DungHan = true`, `SoTienDuocHoan = booking.GiaTien`, `NguoiDuyet = adminUserId`; `SaveChangesAsync`.
-           - Nếu `booking.KhoanTamGiu?.DaGiaiPhong != true`: gọi `walletService.HoanTienHuyLichAsync(yc.MaYeuCauHuy, booking.MaDatLich, booking.GiaTien, ct, $"Hoàn tiền 100% do giáo viên bị khóa tài khoản (#{booking.MaDatLich})")`. Nếu thất bại: rollback tx (hoặc hoàn tác thủ công `YeuCauHuyBuoi` trên non-relational InMemory để đảm bảo nhất quán) và trả Fail `409`.
-           - Cập nhật `booking.TrangThai = TrangThaiDatLich.DaHuy`, `booking.NguoiHuy = adminUserId`, `booking.LichRanhGiaoVien.TrangThai = TrangThaiLichRanh.DaHuy` (kèm `RowVersion` mới nếu non-relational), và nếu có `PhienHoc1V1` thì set `TrangThai = TrangThaiPhienHoc.VangMat`.
-           - Ghi nhận `(StudentUserId, MaDatLich, GiaTien)` vào `affectedStudentRefunds`.
-         - Hủy toàn bộ `LichRanhGiaoVien` còn `TrangThai == TrangThaiLichRanh.Trong` của giáo viên sang `TrangThaiLichRanh.DaHuy`.
-       - Khóa tài khoản `targetUser.TaiKhoan`: `TrangThai = false`, `LyDoKhoa = truncatedLockReason`.
-       - Tìm bản ghi Identity `db.Users` theo `MaNguoiDung` và xoay `SecurityStamp = Guid.NewGuid().ToString()` để vô hiệu hóa cookie/phiên đăng nhập hiện hành.
-     - **Đồng bộ các báo cáo đang chờ trùng đối tượng (`relatedPendingReports`):** tìm các `BaoCaoViPham` khác có cùng `LoaiDoiTuong`, `MaDoiTuong` và `TrangThai == ChoXuLy`; đánh dấu `TrangThai = DaXuLy`, `DaXuLy = true`, `AdminXuLy = adminUserId`, `GhiChuXuLy = $"Đã xử lý đồng bộ theo báo cáo #{report.MaBaoCao}"`.
-  5. Cập nhật `report` chính: `TrangThai = request.HideContent ? TrangThaiBaoCao.DaXuLy : TrangThaiBaoCao.TuChoi`, `DaXuLy = true`, `AdminXuLy = adminUserId`, `GhiChuXuLy = note`.
-  6. `SaveChangesAsync`, commit transaction. (Bắt `Exception` -> rollback, log error, Fail `500`).
-  7. Gửi hàng loạt thông báo qua `SafeNotifyAsync` (sau khi DB commit thành công):
-     - Cho từng học sinh trong `affectedStudentRefunds` (link `/Student/Tutors?tab=bookings`).
-     - Cho `targetAuthorId` nếu `request.HideContent == true` (thông báo bị khóa tài khoản hoặc bị ẩn nội dung).
-     - Cho người gửi báo cáo chính (`report.MaNguoiDungBaoCao`) về kết quả xác nhận hoặc từ chối.
-     - Cho từng người gửi trong `relatedPendingReports` đã được xử lý đồng bộ.
+  1. Load `BaoCaoViPham` (`404`/`409`/`400`), tải đối tượng đích (`"NguoiDung"` include cả `TaiKhoan`, `HoSoGiaoVien` và **`HoSoHocSinh`**; cấm khóa Admin `400`).
+  2. Nếu `request.HideContent && targetUser != null`: thu thập trước toàn bộ `bookingIdsToLock` (của cả hồ sơ GV lẫn hồ sơ HS nếu có) vào `SortedSet<int>` rồi lần lượt `WaitAsync` trước khi mở transaction `tx` (giải phóng theo thứ tự ngược trong `finally`).
+  3. **Nếu `request.HideContent == true`:**
+     - `targetPost` -> `DaXoaAn = true; TrangThai = false`. `targetComment` -> `DaXoaAn = true`.
+     - `targetUser`:
+       - Nhánh `HoSoGiaoVien`: duyệt `activeBookings`, bỏ qua ca `DangDienRa` đã qua `ThoiGianKetThuc` có đủ 2 bên điểm danh; còn lại gọi helper `CancelAndRefundBookingForBanAsync` (tạo/cập nhật `YeuCauHuyBuoi` `DaDuyet`, gọi `walletService.HoanTienHuyLichAsync` với mô tả chứa `[DatLich:#...][YeuCauHuy:#...]`, đảm bảo bản ghi `HoanTien`, đặt `DatLich=DaHuy`, `LichRanh=DaHuy`, `PhienHoc=VangMat`) và thêm vào `affectedStudentRefunds`; hủy toàn bộ slot `Trong`.
+       - Nhánh `HoSoHocSinh`: duyệt `studentBookings` (`DaDat && ThoiGianBatDau > now`), gọi `CancelAndRefundBookingForBanAsync` và thêm vào `affectedTeacherCancellations`.
+       - Khóa `targetUser.TaiKhoan` (`TrangThai = false`, `LyDoKhoa`), xoay `identityUser.SecurityStamp` để đá khỏi phiên đăng nhập hiện tại.
+     - Tìm `relatedPendingReports` cùng đối tượng đang `ChoXuLy` để đồng bộ sang `DaXuLy` (chỉ chạy trong khối `if (request.HideContent)` để tránh "Từ chối" 1 báo cáo làm đóng hàng loạt báo cáo khác).
+  4. Cập nhật `report` chính (`DaXuLy` hoặc `TuChoi`), `SaveChangesAsync`, commit transaction.
+  5. **Gửi thông báo ngoài lock (`SafeNotifyAsync`):**
+     - Báo cho từng học sinh (`affectedStudentRefunds`), báo cho từng giáo viên có học sinh bị khóa (`affectedTeacherCancellations` với link `/Teacher/Schedule`), báo cho tác giả/người bị khóa, báo cho người gửi báo cáo (nếu `BaiDang` bị ẩn thì đặt `targetLink = "/Student/Community"`, chỉ khi `!HideContent` mới link tới `/Student/Community/Details/{id}`), và báo cho các người gửi `relatedPendingReports`.
 - **Output & Nơi nhận Output:** `Tv4ServiceResult<ReportDto>` (`200`, `400`, `404`, `409`, `500`) -> `ModerationController.ResolveReport` -> `Admin/ModerationController.ResolveReport`.
 
 ---
@@ -2882,12 +2744,12 @@ Toàn bộ các Web Controller trong Phần 4 không truy cập trực tiếp `D
 
 ### 1.1. `ToVnTime` (`L11–L14`)
 - **Chữ ký:** `public static DateTime ToVnTime(DateTime dt)` (`L11–L14`) | Không gắn HTTP Route / `[Authorize]` (helper tĩnh thuần).
-- **Nhiệm vụ:** Chuyển đổi `DateTime` từ UTC sang giờ Việt Nam (UTC+7).
+- **Nhiệm vụ:** Chuyển đổi `DateTime` sang giờ Việt Nam (UTC+7), xử lý đúng cả trường hợp `DateTimeKind.Local` (nhờ gọi `.ToUniversalTime()`) lẫn `Utc`/`Unspecified`.
 - **Input & Nguồn cấp Input:**
-  - `DateTime dt`: Nhận nội bộ từ các hàm khác trong `DisplayFormatHelper` (`BuoiTrongNgay` không gọi trực tiếp mà nhận kết quả từ `ToVnTime`; các hàm `FormatVnTimePeriod`, `FormatVnTimePeriodSeconds`, `FormatVnDateTime`, `FormatVnTimeSecondsDate`, `FormatVnDate`, `FormatSessionRange` đều gọi `ToVnTime`).
+  - `DateTime dt`: Nhận nội bộ từ các hàm khác trong `DisplayFormatHelper`.
 - **Logic xử lý chi tiết:**
-  - Kiểm tra `dt.Kind == DateTimeKind.Utc`: nếu đúng thì cộng trực tiếp `dt.AddHours(7)`.
-  - Nếu khác (`Unspecified` hoặc `Local`), ép `DateTime.SpecifyKind(dt, DateTimeKind.Utc)` trước rồi mới `.AddHours(7)` để tránh lệch giờ khi dữ liệu deserialize từ JSON không giữ `Kind = Utc`.
+  - Nếu `dt.Kind == DateTimeKind.Local`: gọi `dt.ToUniversalTime().AddHours(7)`.
+  - Nếu khác (`Utc` hoặc `Unspecified`): ép `DateTime.SpecifyKind(dt, DateTimeKind.Utc).AddHours(7)`.
 - **Output & Nơi nhận Output:**
   - Trả về `DateTime` (giờ UTC+7) cho các hàm định dạng chuỗi ngày giờ trong `DisplayFormatHelper`.
 
@@ -3111,26 +2973,23 @@ Toàn bộ các Web Controller trong Phần 4 không truy cập trực tiếp `D
   1. Gọi `api.GetAsync<SessionDto>($"api/tutoring/sessions/{id}")` (tới `TutoringSessionsController.GetSession`).
   2. Nếu `!getRes.Success || getRes.Value == null`: trả `StatusCode((int)getRes.Status, new { ok = false, error = getRes.Error })` (`L106–L107`).
   3. Từ `s = getRes.Value`, tính toán CSS badge `trangThaiBadgeClass` (`L110–L116`) và text tiếng Việt `trangThaiText` (`L117–L121`, dùng `DisplayFormatHelper.StatusText(...)`, ưu tiên `DaHoanThanhNghiemThu` $\to$ `"DaHoanThanh"`, nếu đặt lịch `"DaHuy"` và phiên khác `"VangMat"` $\to$ `"DaHuy"`, ngược lại dùng `s.TrangThai`).
-  4. Format các mốc thời gian qua `DisplayFormatHelper.FormatVnTimePeriodSeconds` (`gioVaoHocSinhText`, `gioVaoGiaoVienText`) và `DisplayFormatHelper.FormatVnDateTime` (`batDauThucTeText`, `ketThucThucTeText`), và `DisplayFormatHelper.StatusText(s.TrangThaiDatLich)`.
+  4. Format các mốc thời gian qua `DisplayFormatHelper.FormatVnTimePeriodSeconds` (`gioVaoHocSinhText`, `gioVaoGiaoVienText`), `DisplayFormatHelper.FormatVnTimePeriod` (`thoiGianRoiPhongHocSinhText`, `thoiGianRoiPhongGiaoVienText`), và `DisplayFormatHelper.FormatVnDateTime` (`batDauThucTeText`, `ketThucThucTeText`).
 - **Output & Nơi nhận Output:**
-  - Trả `Json(new { ok = true, maPhienHoc, trangThai, trangThaiText, trangThaiBadgeClass, daHoanThanhNghiemThu, daCoYeuCauHuy, trangThaiYeuCauHuy, trangThaiDatLich, trangThaiDatLichText, ghiChuBuoiHoc, gioVaoHocSinh, gioVaoGiaoVien, gioVaoHocSinhText, gioVaoGiaoVienText, hocSinhDaRoiPhong, thoiGianRoiPhongHocSinh, giaoVienDaRoiPhong, thoiGianRoiPhongGiaoVien, hocSinhTamMatKetNoi, giaoVienTamMatKetNoi, batDauThucTeText, ketThucThucTeText })` (hoặc HTTP lỗi kèm `{ ok = false, error }`) cho `tv4-tutoring.js` `syncStatus()` để cập nhật DOM badge, banner đếm ngược đối tác, hoặc reload phòng học khi trạng thái nghiệm thu / tự rời phòng thay đổi.
+  - Trả `Json(new { ok = true, ..., thoiGianRoiPhongHocSinh, thoiGianRoiPhongHocSinhText, giaoVienDaRoiPhong, thoiGianRoiPhongGiaoVien, thoiGianRoiPhongGiaoVienText, hocSinhTamMatKetNoi, giaoVienTamMatKetNoi, batDauThucTeText, ketThucThucTeText })` (được `tv4-tutoring.js` `syncStatus()` đọc để cập nhật `#adminTeacherLeaveTime`, `#adminStudentLeaveTime`, `#adminActualStart`, `#adminActualEnd`, `#adminSessionNotes`, hoặc reload phòng học khi thay đổi `hasCancel` / `cancelStatus`).
 
-### 2.3. `Leave` (`L151–L169`)
-- **Chữ ký:** `public async Task<IActionResult> Leave(int id)` (`L152–L169`)
-- **HTTP Route / Method & `[Authorize]`:** `[HttpPost("/Classroom/Leave"), ValidateAntiForgeryToken, Authorize(Roles = $"{Tv1Roles.Student},{Tv1Roles.Teacher}")]` (`L151`)
+### 2.3. `Leave` (`L154–L182`)
+- **Chữ ký:** `public async Task<IActionResult> Leave(int id)` (`L154–L182`)
+- **HTTP Route / Method & `[Authorize]`:** `[HttpPost("/Classroom/Leave"), ValidateAntiForgeryToken, Authorize(Roles = $"{Tv1Roles.Student},{Tv1Roles.Teacher}")]` (`L153`)
 - **Nhiệm vụ:** Xử lý hành động người dùng bấm nút "Rời khỏi phòng học" / "Tạm rời phòng dạy" chủ động trên form.
 - **Input & Nguồn cấp Input:**
-  - `int id` (`MaPhienHoc`) qua form POST `/Classroom/Leave` kèm `__RequestVerificationToken`:
-    - Form `#studentLeaveForm` trong `Views/Classroom/StudentRoom.cshtml` (`L339–L345`).
-    - Form `#teacherLeaveForm` trong `Views/Classroom/TeacherRoom.cshtml` (`L348–L354`).
-    - Cả hai form gắn `data-bypass-leave-guard="true"` để `tv4-tutoring.js` không gửi trùng `LeaveBeacon`.
+  - `int id` (`MaPhienHoc`) từ form `#studentLeaveForm` (`StudentRoom.cshtml`) và `#teacherLeaveForm` (`TeacherRoom.cshtml`).
 - **Logic xử lý chi tiết:**
-  1. Gọi `api.PostAsync<SessionDto>($"api/tutoring/sessions/{id}/leave?mode=explicit")` (tới `TutoringSessionsController.LeaveSession`).
-  2. Nếu `!res.Success`: gán `TempData["Error"] = res.Error`.
-  3. Nếu thành công và `User.IsInRole(Tv1Roles.Teacher)`: gán `TempData["Success"]` nhắc GV vào lại trong vòng **30 phút** (quá hạn tự đóng ca & hoàn tiền cho HS: 100% nếu chưa qua 50% thời lượng, 60% nếu đã qua/đủ 50%).
-  4. Nếu thành công và là Học sinh: gán `TempData["Success"]` nhắc HS vào lại trong vòng **15 phút**.
+  1. Gọi `api.PostAsync<SessionDto>($"api/tutoring/sessions/{id}/leave?mode=explicit")`.
+  2. Nếu `!res.Success`: gán `TempData["Error"] = res.Error` và trả `RedirectToAction(nameof(Room), new { id })`.
+  3. **Rời phòng chờ trước giờ bắt đầu (Quyết định #2):** Nếu `(User.IsInRole(Student) && !res.Value.GioVaoHocSinh.HasValue) || (User.IsInRole(Teacher) && !res.Value.GioVaoGiaoVien.HasValue)`: gán `TempData["Success"] = "Bạn đã rời phòng chờ trước giờ bắt đầu. Hãy vào lại trước giờ học để điểm danh."` và gọi `RedirectByRole()` để đưa ra khỏi phòng thay vì hiển thị màn hình tạm rời phòng.
+  4. Ngược lại (rời trong giờ học): gán `TempData["Success"]` nhắc GV 30 phút / HS 15 phút và trả `RedirectToAction(nameof(Room), new { id })`.
 - **Output & Nơi nhận Output:**
-  - `RedirectToAction(nameof(Room), new { id })` (tải lại `/Classroom/Room/{id}` hiển thị giao diện chờ Rejoin + đồng hồ đếm ngược, kèm `TempData["Success"]`/`TempData["Error"]` trên `_Layout.cshtml`).
+  - `RedirectByRole()` (khi rời phòng chờ trước giờ bắt đầu) hoặc `RedirectToAction(nameof(Room), new { id })`.
 
 ### 2.4. `LeaveBeacon` (`L171–L179`)
 - **Chữ ký:** `public async Task<IActionResult> LeaveBeacon(int id, [FromQuery] string? mode)` (`L172–L179`)
@@ -3343,31 +3202,16 @@ Toàn bộ các Web Controller trong Phần 4 không truy cập trực tiếp `D
 - **Khai báo lớp:** `[Area("Student"), Authorize(Roles = Tv1Roles.Student)] public sealed class TutorsController(BackendApiClient api) : Controller` (`L12–L122`)
 - **Route nền:** `/Student/Tutors/{action=Index}/{id?}`
 
-### 5.1. `Index` (`L15–L49`)
-- **Chữ ký:** `public async Task<IActionResult> Index(int? maMonHoc, string? search, decimal? maxPrice, string? tab)` (`L15–L49`)
+### 5.1. `Index` (`L16–L51`)
+- **Chữ ký:** `public async Task<IActionResult> Index(int? maMonHoc, string? search, decimal? maxPrice, string? tab, int? subjectId = null)` (`L16–L51`)
 - **HTTP Route / Method & `[Authorize]`:** GET `/Student/Tutors` hoặc `/Student/Tutors/Index` | `[Area("Student"), Authorize(Roles = Tv1Roles.Student)]`.
-- **Nhiệm vụ:** Hiển thị trang 2 tab cho Học sinh: (1) Tìm gia sư 1-1 theo bộ lọc môn học/từ khóa/học phí tối đa kèm nút theo dõi giáo viên (liên kết module TV1), và (2) Lịch học 1-1 của tôi kèm chính sách hủy hiện hành.
+- **Nhiệm vụ:** Hiển thị trang 2 tab cho Học sinh (tìm gia sư 1-1 kèm theo dõi, và Lịch học 1-1 của tôi); hỗ trợ cả `maMonHoc` lẫn alias `subjectId` và chuẩn hóa `maxPrice` bằng `CultureInfo.InvariantCulture`.
 - **Input & Nguồn cấp Input:**
-  - Query string `maMonHoc`, `search`, `maxPrice`, `tab`:
-    - Từ form lọc GET `/Student/Tutors` trong `Areas/Student/Views/Tutors/Index.cshtml` (`L69–L94`), link menu `"Gia Sư 1-1"` (`_Layout.cshtml` `L144`), link quay lại `/Student/Tutors?tab=bookings` (`ClassroomController.RedirectByRole`, `StudentRoom.cshtml`), hoặc redirect sau `ConfirmBook`, `RequestCancel`, `SubmitReview`, `ToggleFollow`.
+  - Query string `maMonHoc`, `search`, `maxPrice`, `tab`, `subjectId`: từ form lọc hoặc redirect giữ filter từ `ToggleFollow`.
 - **Logic xử lý chi tiết:**
-  1. Xây dựng query string qua `HttpUtility.ParseQueryString(string.Empty)` (`L17–L21`): gắn `maMonHoc`, `search` (`.Trim()`), `maxPrice` nếu có giá trị.
-  2. Gọi song song 5 API Backend bằng `Task.WhenAll` (`L23–L28`):
-     - `api.GetAsync<List<TutorListItemDto>>($"api/tutoring/tutors{query}")` $\to$ `TutoringScheduleController.GetTutors`
-     - `api.GetAsync<List<BookingDto>>("api/tutoring/bookings/my")` $\to$ `TutoringBookingsController.GetMyBookings`
-     - `api.GetAsync<RegistrationOptionsDto>("api/profiles/options", anonymous: true)` $\to$ `ProfilesController.Options` (TV1 - lấy danh sách môn học)
-     - `api.GetAsync<List<LookupDto>>("api/profiles/following")` $\to$ `ProfilesController.Following` (TV1 - lấy danh sách ID giáo viên HS đang theo dõi)
-     - `api.GetAsync<CancelPolicyDto>("api/tutoring/cancellations/policy")` $\to$ `TutoringCancellationsController.GetActivePolicy`
-  3. Kiểm tra lỗi ưu tiên theo thứ tự: nếu `!tutorsRes.Success` thì gán `ViewData["Error"] = tutorsRes.Error`; ngược lại nếu `!bookingsRes.Success` thì gán `ViewData["Error"] = bookingsRes.Error` (`L30–L35`).
-  4. Nạp dữ liệu vào `ViewBag`:
-     - `ViewBag.MyBookings`: `bookingsRes.Value ?? []`
-     - `ViewBag.Subjects`: `optionsTask.Result.Value?.Subjects ?? []`
-     - `ViewBag.FollowedTeacherIds`: `HashSet<int>` các ID giáo viên đang theo dõi (`L39–L41`)
-     - `ViewBag.CancelPolicy`: `CancelPolicyDto` hoặc `null`
-     - `ViewBag.FilterMonHoc`, `ViewBag.FilterSearch`, `ViewBag.FilterMaxPrice`
-     - `ViewBag.ActiveTab`: `"bookings"` nếu `tab` bằng `"bookings"` (không phân biệt hoa thường), ngược lại `"tutors"` (`L46`).
-- **Output & Nơi nhận Output:**
-  - Trả `View(List<TutorListItemDto>)` render `Areas/Student/Views/Tutors/Index.cshtml` (dữ liệu phụ truyền qua `ViewBag`, lỗi tải truyền qua `ViewData["Error"]` hiển thị ở `_Layout.cshtml` / `_ErrorBanner.cshtml`).
+  1. Gán `maMonHoc ??= subjectId;` và build query với `maxPrice.Value.ToString(CultureInfo.InvariantCulture)` (tránh lỗi dấu phẩy `,` theo locale VN khi gửi sang Backend API).
+  2. Gọi song song 5 API Backend bằng `Task.WhenAll` và nạp `ViewBag`.
+- **Output & Nơi nhận Output:** Trả `View(List<TutorListItemDto>)` render `Areas/Student/Views/Tutors/Index.cshtml`.
 
 ### 5.2. `Book` (`L51–L60`)
 - **Chữ ký:** `public async Task<IActionResult> Book(int id)` (`L51–L60`)
@@ -3425,19 +3269,13 @@ Toàn bộ các Web Controller trong Phần 4 không truy cập trực tiếp `D
 - **Output & Nơi nhận Output:**
   - `RedirectToAction(nameof(Index), new { tab = "bookings" })` kèm `TempData`.
 
-### 5.6. `ToggleFollow` (`L102–L115`)
-- **Chữ ký:** `public async Task<IActionResult> ToggleFollow(int teacherId, bool currentlyFollowing)` (`L103–L115`)
+### 5.6. `ToggleFollow` (`L105–L125`)
+- **Chữ ký:** `public async Task<IActionResult> ToggleFollow(int teacherId, bool currentlyFollowing, int? subjectId = null, string? search = null, decimal? maxPrice = null, int? maMonHoc = null)` (`L105–L125`)
 - **HTTP Route / Method & `[Authorize]`:** `[HttpPost, ValidateAntiForgeryToken]` (`/Student/Tutors/ToggleFollow`) | `[Area("Student"), Authorize(Roles = Tv1Roles.Student)]`.
-- **Nhiệm vụ:** Bật/tắt theo dõi giáo viên (kết nối API hồ sơ TV1).
-- **Input & Nguồn cấp Input:**
-  - `int teacherId` (`MaHoSoGiaoVien`), `bool currentlyFollowing` từ form POST inline trên mỗi thẻ gia sư ở `Areas/Student/Views/Tutors/Index.cshtml` (`L124–L131`).
-- **Logic xử lý chi tiết:**
-  1. Nếu `currentlyFollowing == true`: gọi `api.DeleteAsync($"api/profiles/following/{teacherId}")` (tới `ProfilesController.Unfollow`).
-  2. Ngược lại: gọi `api.PutAsync<object>($"api/profiles/following/{teacherId}")` (tới `ProfilesController.Follow`).
-  3. Nếu `!res.Success`: `TempData["Error"] = res.Error`.
-  4. Nếu thành công: `TempData["Success"] = currentlyFollowing ? "Đã bỏ theo dõi giáo viên." : "Đã theo dõi giáo viên thành công!"`.
-- **Output & Nơi nhận Output:**
-  - `RedirectToAction(nameof(Index))` về `/Student/Tutors` kèm `TempData`.
+- **Nhiệm vụ:** Bật/tắt theo dõi giáo viên và giữ nguyên bộ lọc tìm kiếm hiện tại sau khi redirect.
+- **Input & Nguồn cấp Input:** `teacherId`, `currentlyFollowing`, cùng các hidden filter `subjectId`/`maMonHoc`/`search`/`maxPrice` từ form trên thẻ gia sư trong `Tutors/Index.cshtml`.
+- **Logic xử lý chi tiết:** Gọi `DELETE` hoặc `PUT api/profiles/following/{teacherId}`, gán `TempData["Error"]`/`TempData["Success"]`, rồi `RedirectToAction(nameof(Index), new { maMonHoc = maMonHoc ?? subjectId, search, maxPrice })`.
+- **Output & Nơi nhận Output:** `RedirectToAction(nameof(Index), ...)` bảo toàn filter.
 
 ### 5.7. `JoinSession` (`L117–L121`)
 - **Chữ ký:** `public IActionResult JoinSession(int maPhienHoc)` (`L118–L121`)
@@ -3487,22 +3325,16 @@ Toàn bộ các Web Controller trong Phần 4 không truy cập trực tiếp `D
   - Thành công: Render `Areas/Student/Views/Community/Details.cshtml` với model `PostDetailDto`.
   - Lỗi / không tồn tại: `RedirectToAction(nameof(Index))` kèm `TempData["Error"]`.
 
-### 6.3. `Create` (`L44–L55`)
-- **Chữ ký:** `public async Task<IActionResult> Create(string tieuDe, string noiDung)` (`L45–L55`)
-- **HTTP Route / Method & `[Authorize]`:** `[HttpPost, ValidateAntiForgeryToken]` (`/Student/Community/Create`) | `[Area("Student"), Authorize(Roles = $"{Tv1Roles.Student},{Tv1Roles.Teacher},{Tv1Roles.Admin}")]`.
-- **Nhiệm vụ:** Tạo mới một bài đăng thảo luận cộng đồng.
-- **Input & Nguồn cấp Input:**
-  - `string tieuDe`, `string noiDung` từ form POST `/Student/Community/Create` trong modal `#createPostModal` của `Areas/Student/Views/Community/Index.cshtml` (`L148–L162`).
-- **Logic xử lý chi tiết:**
-  1. Gọi `api.PostAsync<PostListItemDto>("api/community/posts", new CreatePostRequest(tieuDe, noiDung))` (tới `CommunityController.CreatePost`).
-  2. Nếu `!res.Success`: gán `TempData["Error"] = res.Error` và trả `RedirectToAction(nameof(Index))`.
-  3. Nếu thành công: gán `TempData["Success"] = "Đăng bài thảo luận cộng đồng thành công!"` và chuyển thẳng tới trang chi tiết bài viết vừa tạo.
-- **Output & Nơi nhận Output:**
-  - Thành công: `RedirectToAction(nameof(Details), new { id = res.Value!.MaBaiDang })` kèm `TempData["Success"]`.
-  - Lỗi: `RedirectToAction(nameof(Index))` kèm `TempData["Error"]`.
+### 6.3. `Create` (`L45–L58`)
+- **Chữ ký:** `public async Task<IActionResult> Create(string tieuDe, string noiDung)` (`L45–L58`)
+- **HTTP Route / Method & `[Authorize]`:** `[HttpPost, ValidateAntiForgeryToken]` (`/Student/Community/Create`).
+- **Nhiệm vụ:** Tạo mới một bài đăng thảo luận cộng đồng (kiểm tra an toàn `res.Value == null` trước khi redirect).
+- **Input & Nguồn cấp Input:** `tieuDe`, `noiDung` từ modal `#createPostModal`.
+- **Logic xử lý chi tiết:** Nếu `!res.Success || res.Value == null` gán `TempData["Error"]` (có fallback `"Không thể tạo bài viết lúc này. Vui lòng thử lại."`) và về `Index`; thành công chuyển thẳng sang `Details`.
+- **Output & Nơi nhận Output:** `RedirectToAction(nameof(Details), new { id = res.Value.MaBaiDang })` hoặc `Index`.
 
-### 6.4. `Edit` (`L57–L64`)
-- **Chữ ký:** `public async Task<IActionResult> Edit(int id, string tieuDe, string noiDung)` (`L58–L64`)
+### 6.4. `Edit` (`L60–L67`)
+- **Chữ ký:** `public async Task<IActionResult> Edit(int id, string tieuDe, string noiDung)` (`L60–L67`)
 - **HTTP Route / Method & `[Authorize]`:** `[HttpPost, ValidateAntiForgeryToken]` (`/Student/Community/Edit`) | `[Area("Student"), Authorize(Roles = $"{Tv1Roles.Student},{Tv1Roles.Teacher},{Tv1Roles.Admin}")]`.
 - **Nhiệm vụ:** Cập nhật tiêu đề và nội dung bài đăng (dành cho tác giả hoặc Admin theo phân quyền Backend).
 - **Input & Nguồn cấp Input:**
@@ -3514,18 +3346,13 @@ Toàn bộ các Web Controller trong Phần 4 không truy cập trực tiếp `D
 - **Output & Nơi nhận Output:**
   - `RedirectToAction(nameof(Details), new { id })` kèm `TempData`.
 
-### 6.5. `Delete` (`L66–L73`)
-- **Chữ ký:** `public async Task<IActionResult> Delete(int id)` (`L67–L73`)
+### 6.5. `Delete` (`L69–L76`)
+- **Chữ ký:** `public async Task<IActionResult> Delete(int id)` (`L69–L76`)
 - **HTTP Route / Method & `[Authorize]`:** `[HttpPost, ValidateAntiForgeryToken]` (`/Student/Community/Delete`) | `[Area("Student"), Authorize(Roles = $"{Tv1Roles.Student},{Tv1Roles.Teacher},{Tv1Roles.Admin}")]`.
-- **Nhiệm vụ:** Xóa mềm (ẩn) bài đăng cộng đồng.
-- **Input & Nguồn cấp Input:**
-  - `int id` (`MaBaiDang`) từ form POST `/Student/Community/Delete` trong `Areas/Student/Views/Community/Details.cshtml` (`L50–L54`).
-- **Logic xử lý chi tiết:**
-  1. Gọi `api.DeleteAsync($"api/community/posts/{id}")` (tới `CommunityController.SoftDeletePost`).
-  2. Nếu `!res.Success`: `TempData["Error"] = res.Error`.
-  3. Nếu thành công: `TempData["Success"] = "Đã xóa ẩn bài viết thành công."`.
-- **Output & Nơi nhận Output:**
-  - `RedirectToAction(nameof(Index))` về danh sách bài viết kèm `TempData`.
+- **Nhiệm vụ:** Xóa bài đăng cộng đồng (soft delete ở Backend).
+- **Input & Nguồn cấp Input:** `int id` (`MaBaiDang`) từ form POST `/Student/Community/Delete`.
+- **Logic xử lý chi tiết:** Gọi `api.DeleteAsync($"api/community/posts/{id}")`; thành công gán `TempData["Success"] = "Đã xóa bài viết thành công."`.
+- **Output & Nơi nhận Output:** `RedirectToAction(nameof(Index))` kèm `TempData`.
 
 ### 6.6. `AddComment` (`L75–L82`)
 - **Chữ ký:** `public async Task<IActionResult> AddComment(int id, string noiDung)` (`L76–L82`)
@@ -3594,31 +3421,17 @@ Toàn bộ các Web Controller trong Phần 4 không truy cập trực tiếp `D
 - **Khai báo lớp:** `[Area("Admin"), Authorize(Roles = Tv1Roles.Admin)] public sealed class TutoringController(BackendApiClient api) : Controller` (`L39–L242`)
 - **Route nền:** `/Admin/Tutoring/{action}/{id?}`
 
-### 7.1. `Slots` (`L42–L126`)
-- **Chữ ký:** `public async Task<IActionResult> Slots(int? teacherId, int? subjectId, string? status, DateTime? fromDate, DateTime? toDate, string tab = "slots")` (`L42–L126`)
+### 7.1. `Slots` (`L42–L176`)
+- **Chữ ký:** `public async Task<IActionResult> Slots(int? teacherId, int? subjectId, string? status, DateTime? fromDate, DateTime? toDate, string tab = "slots")` (`L42–L176`)
 - **HTTP Route / Method & `[Authorize]`:** GET `/Admin/Tutoring/Slots` | `[Area("Admin"), Authorize(Roles = Tv1Roles.Admin)]`.
-- **Nhiệm vụ:** Cung cấp trung tâm tra cứu toàn bộ Lịch rảnh của giáo viên (tab `slots`) và Lịch đã đặt 1-1 (tab `bookings`) cho Admin, hỗ trợ lọc theo giáo viên, môn học, trạng thái và khoảng ngày theo giờ Việt Nam (UTC+7).
-- **Input & Nguồn cấp Input:**
-  - Query params `teacherId`, `subjectId`, `status`, `fromDate`, `toDate`, `tab`:
-    - Từ form lọc GET `/Admin/Tutoring/Slots` trong `Areas/Admin/Views/Tutoring/Slots.cshtml` (`L48–L101`) hoặc menu dropdown `"Gia sư 1-1 -> Lịch rảnh & Đặt lịch"` trong `_AdminLayout.cshtml` (`L125`).
+- **Nhiệm vụ:** Trung tâm tra cứu Lịch rảnh (`slots`) và Lịch đã đặt (`bookings`) cho Admin; tách riêng `effectiveSlotStatus`/`effectiveBookingStatus` theo tab đang chọn và tự resolve tên môn học kể cả khi môn đã bị ẩn (`MonHoc.TrangThai = false`).
+- **Input & Nguồn cấp Input:** Query params `teacherId`, `subjectId`, `status`, `fromDate`, `toDate`, `tab`.
 - **Logic xử lý chi tiết:**
-  1. Chuẩn hóa `activeTab`: `"bookings"` nếu `tab` bằng `"bookings"` (case-insensitive), ngược lại `"slots"` (`L50–L52`).
-  2. Validate khoảng ngày: nếu `fromDate.HasValue && toDate.HasValue && fromDate.Value.Date > toDate.Value.Date` thì gán `ViewData["Error"] = "Ngày bắt đầu không được lớn hơn ngày kết thúc."` (`L54–L55`).
-  3. Chuẩn hóa `trimmedStatus` và chuyển `fromDate` / `toDate` sang UTC qua `ToVnDayStartUtc(fromDate)` và `ToVnDayEndUtc(toDate)` (`L57–L59`).
-  4. Xây dựng query riêng cho 2 endpoint vì enum trạng thái khác nhau (`L61–L77`):
-     - `slotParams`: thêm `teacherId`, `subjectId`, `status` (chỉ khi `Enum.TryParse<TrangThaiLichRanh>(trimmedStatus, true, out _)` hợp lệ), `fromUtc`, `toUtc` (format ISO `"O"`).
-     - `bookingParams`: thêm `teacherId`, `status` (chỉ khi `Enum.TryParse<TrangThaiDatLich>(trimmedStatus, true, out _)` hợp lệ), `fromUtc`, `toUtc`.
-  5. Gọi song song 4 API bằng `Task.WhenAll` (`L79–L83`):
-     - `api.GetAsync<List<SlotDto>>("api/tutoring/schedule/admin...")` $\to$ `TutoringScheduleController.GetAdminSchedule`
-     - `api.GetAsync<List<BookingDto>>("api/tutoring/bookings/admin...")` $\to$ `TutoringBookingsController.GetAdminBookings`
-     - `api.GetAsync<RegistrationOptionsDto>("api/profiles/options", anonymous: true)` $\to$ `ProfilesController.Options` (TV1 - lấy danh sách môn học)
-     - `api.GetAsync<List<LookupDto>>("api/profiles/teachers", anonymous: true)` $\to$ `ProfilesController.Teachers` (TV1 - lấy danh sách giáo viên)
-  6. Kiểm tra lỗi nếu `ViewData["Error"] == null`: ưu tiên lỗi từ `slotsTask`, sau đó `bookingsTask` (`L85–L89`).
-  7. Vì API `api/tutoring/bookings/admin` không nhận `subjectId`, controller lọc bổ sung trên bộ nhớ cho `bookings` khi `subjectId.HasValue`: tìm tên môn từ `subjects` và lọc `b.TenMonHoc` khớp không phân biệt hoa thường (`L97–L106`).
-  8. Hợp nhất danh sách giáo viên cho dropdown filter bằng `MergeTeacherLookups` từ `teachersTask`, `slots`, và `bookings` (`L108–L111`).
-  9. Đóng gói `AdminTutoringSlotsVm` (`L113–L123`).
-- **Output & Nơi nhận Output:**
-  - Trả `View(AdminTutoringSlotsVm)` render `Areas/Admin/Views/Tutoring/Slots.cshtml` (`ViewData["Error"]` hiển thị ở `_AdminLayout.cshtml` / `_ErrorBanner.cshtml`).
+  1. Parse `trimmedStatus`: chỉ chấp nhận `TrangThaiLichRanh` nếu `activeTab == "slots"` (`effectiveSlotStatus`) hoặc `TrangThaiDatLich` nếu `activeTab == "bookings"` (`effectiveBookingStatus`), ngược lại reset `trimmedStatus = null`.
+  2. Gọi song song `schedule/admin`, `bookings/admin`, `profiles/options`, `profiles/teachers`.
+  3. Khi lọc `subjectId.HasValue`: tìm tên môn từ `options.Subjects`, fallback qua `slots`, và nếu vẫn rỗng (môn bị Admin ẩn khỏi `profiles/options`) thì gọi bổ sung `GET api/admin/academic/subjects` (`AdminAcademicController`) để resolve tên môn và bổ sung vào dropdown `subjects`; nếu vẫn không giải mã được tên môn thì lọc `bookings = []` thay vì hiển thị nhầm toàn bộ.
+  4. Hợp nhất giáo viên bằng `MergeTeacherLookups` và đóng gói `AdminTutoringSlotsVm`.
+- **Output & Nơi nhận Output:** `View(AdminTutoringSlotsVm)` render `Areas/Admin/Views/Tutoring/Slots.cshtml`.
 
 ### 7.2. `Sessions` (`L128–L162`)
 - **Chữ ký:** `public async Task<IActionResult> Sessions(int? maDatLich, string? status, DateTime? fromDate, DateTime? toDate)` (`L128–L162`)
@@ -3692,31 +3505,22 @@ Toàn bộ các Web Controller trong Phần 4 không truy cập trực tiếp `D
 ## 8. `DONET_Academy.Web/Areas/Admin/Controllers/ModerationController.cs`
 
 - **Namespace:** `DONET_Academy.Web.Areas.Admin.Controllers` (`L7`)
-- **ViewModel Record đi kèm trong file (`L9–L16`):**
-  - `AdminModerationVm(List<CancellationDto> Cancellations, CancelPolicyDto ActivePolicy, List<CancelPolicyDto> PolicyHistory, List<ReportDto> Reports, string ActiveTab, string? CancelStatus, string? ReportStatus)`
-- **Khai báo lớp:** `[Area("Admin"), Authorize(Roles = Tv1Roles.Admin)] public sealed class ModerationController(BackendApiClient api) : Controller` (`L21–L136`)
+- **ViewModel Record đi kèm trong file (`L9–L18`):**
+  - `AdminModerationVm(List<CancellationDto> Cancellations, CancelPolicyDto ActivePolicy, List<CancelPolicyDto> PolicyHistory, List<ReportDto> Reports, string ActiveTab, string? CancelStatus, string? ReportStatus, int PendingCancelCount = 0, int PendingReportCount = 0)`
+- **Khai báo lớp:** `[Area("Admin"), Authorize(Roles = Tv1Roles.Admin)] public sealed class ModerationController(BackendApiClient api) : Controller` (`L23–L174`)
 - **Route nền:** `/Admin/Moderation/{action=Index}/{id?}`
 
-### 8.1. `Index` (`L24–L59`)
-- **Chữ ký:** `public async Task<IActionResult> Index(string? cancelStatus, string? reportStatus, string tab = "cancellations")` (`L24–L59`)
+### 8.1. `Index` (`L26–L98`)
+- **Chữ ký:** `public async Task<IActionResult> Index(string? cancelStatus, string? reportStatus, string tab = "cancellations")` (`L26–L98`)
 - **HTTP Route / Method & `[Authorize]`:** GET `/Admin/Moderation` hoặc `/Admin/Moderation/Index` | `[Area("Admin"), Authorize(Roles = Tv1Roles.Admin)]`.
-- **Nhiệm vụ:** Tải tập trung dữ liệu cho Trung tâm Kiểm duyệt Admin gồm 2 tab: (1) Yêu cầu hủy buổi học & Chính sách hủy + Lịch sử phiên bản chính sách hủy, và (2) Báo cáo vi phạm cộng đồng.
-- **Input & Nguồn cấp Input:**
-  - Query params `cancelStatus`, `reportStatus`, `tab` (`"cancellations"` hoặc `"reports"`):
-    - Từ menu `_AdminLayout.cshtml` (`L141`), các nút lọc trạng thái ở `Areas/Admin/Views/Moderation/Index.cshtml` (`L9–L23, L96–L99, L315–L318`), hoặc redirect bảo toàn filter sau `ReviewCancellation`, `UpdatePolicy`, `ResolveReport`.
+- **Nhiệm vụ:** Tải tập trung dữ liệu cho Trung tâm Kiểm duyệt Admin gồm 2 tab và 2 bộ đếm tồn đọng chính xác (`PendingCancelCount`, `PendingReportCount`) ngay cả khi Admin đang bật bộ lọc trạng thái khác (`DaDuyet`/`TuChoi`...).
+- **Input & Nguồn cấp Input:** Query params `cancelStatus`, `reportStatus`, `tab` (`"cancellations"` hoặc `"reports"`).
 - **Logic xử lý chi tiết:**
-  1. Tạo query string `cQuery` (`?status=...` nếu có `cancelStatus`) và `rQuery` (`?status=...` nếu có `reportStatus`) (`L26–L27`).
-  2. Gọi song song 4 API bằng `Task.WhenAll` (`L29–L33`):
-     - `api.GetAsync<List<CancellationDto>>($"api/tutoring/cancellations/admin{cQuery}")` $\to$ `TutoringCancellationsController.GetAllForAdmin`
-     - `api.GetAsync<CancelPolicyDto>("api/tutoring/cancellations/policy")` $\to$ `TutoringCancellationsController.GetActivePolicy`
-     - `api.GetAsync<List<CancelPolicyDto>>("api/tutoring/cancellations/admin/policies")` $\to$ `TutoringCancellationsController.GetPolicyHistory`
-     - `api.GetAsync<List<ReportDto>>($"api/moderation/reports{rQuery}")` $\to$ `ModerationController.GetReports`
-  3. Kiểm tra lỗi theo thứ tự: `cancelsTask` $\to$ `reportsTask` $\to$ `policyHistoryTask` và gán vào `ViewData["Error"]` (`L35–L37`).
-  4. Nếu `policyTask` lỗi hoặc null: dùng chính sách mặc định fallback `new CancelPolicyDto(0, "Chính sách hủy buổi học mặc định", 48, 1.0, null, DateTime.UtcNow, true)` (`L39–L41`).
-  5. Nạp `policyHistory` vào cả `ViewBag.PolicyHistory` (`L47`) và `AdminModerationVm.PolicyHistory` (`L52`).
-  6. Xác định `ActiveTab`: `"reports"` nếu `tab` bằng `"reports"` (case-insensitive), ngược lại `"cancellations"` (`L54`), đóng gói `AdminModerationVm`.
-- **Output & Nơi nhận Output:**
-  - Trả `View(AdminModerationVm)` render `Areas/Admin/Views/Moderation/Index.cshtml` (`ViewData["Error"]` hiển thị tại `_AdminLayout.cshtml` / `_ErrorBanner.cshtml`).
+  1. Trim `cancelStatus`/`reportStatus`; xác định `needPendingCancelCall` / `needPendingReportCall` khi đang lọc khác `"ChoDuyet"` / `"ChoXuLy"`.
+  2. Gọi song song qua `Task.WhenAll` 4 API chính (`cancellations/admin`, `cancellations/policy`, `cancellations/admin/policies`, `moderation/reports`) cùng các call đếm bổ sung `?status=ChoDuyet` / `?status=ChoXuLy` nếu cần.
+  3. Kiểm tra lỗi tuần tự cả `policyTask.Result.Success`.
+  4. Tính chính xác `pendingCancelCount` và `pendingReportCount`, truyền vào `AdminModerationVm`.
+- **Output & Nơi nhận Output:** `View(AdminModerationVm)` render `Areas/Admin/Views/Moderation/Index.cshtml`.
 
 ### 8.2. `ReviewCancellation` (`L61–L73`)
 - **Chữ ký:** `public async Task<IActionResult> ReviewCancellation(int id, bool approve, string? ghiChu, string? cancelStatus, string? reportStatus)` (`L62–L73`)
@@ -3807,78 +3611,38 @@ Tài liệu này mô tả chi tiết 100% cấu trúc, khối Razor (`@{ ... }`)
 
 ---
 
-## 2. `DONET_Academy.Web\Views\Classroom\StudentRoom.cshtml` (392 dòng)
+## 2. `DONET_Academy.Web\Views\Classroom\StudentRoom.cshtml` (443 dòng)
 
 - **`@model` & Nguồn truyền dữ liệu:**
   - `@model DONET_Academy.Core.Contracts.SessionDto`.
-  - **Controller/Action truyền xuống:** `ClassroomController.Room(int id)` trả về `View("StudentRoom", session)` (khi `isStudent == true`). Có thể kèm `ViewData["Error"]` và `ViewData["JoinFailed"] = true` nếu bước gọi API `POST api/tutoring/sessions/{id}/join` thất bại (dòng 54–55 của `ClassroomController.cs`), hoặc `TempData["Error"]` / `TempData["Success"]` sau khi redirect từ `Leave` / `Rejoin`.
+  - **Controller/Action truyền xuống:** `ClassroomController.Room(int id)` trả về `View("StudentRoom", session)`.
 
-### 2.1. Khối Razor tính toán trạng thái phòng & URL Jitsi (`StudentRoom.cshtml`, dòng 2–30)
-- **Nhiệm vụ:** Tính toán các cờ trạng thái hiển thị (chưa tới giờ mở lớp, đang hoạt động trong phòng, tạm rời phòng, đã hoàn thành, lỗi vào phòng), URL nhúng Jitsi Meet và nhãn/badge trạng thái.
-- **Input & Nguồn cấp Input:**
-  - `Model` (`SessionDto`: `MaPhong`, `MaPhienHoc`, `ThoiGianBatDau`, `DaHoanThanhNghiemThu`, `HocSinhDaRoiPhong`, `TrangThai`, `ThoiGianRoiPhongHocSinh`).
-  - `ViewData["JoinFailed"]` từ `ClassroomController.Room`.
-  - `User.Identity?.Name` từ phiên đăng nhập.
+### 2.1. Khối Razor tính toán trạng thái phòng & URL phòng họp (`StudentRoom.cshtml`, dòng 2–39)
+- **Nhiệm vụ:** Tính toán các cờ trạng thái hiển thị (chưa tới giờ mở lớp, chưa tới giờ bắt đầu, đã hủy/vắng mặt, đang hoạt động trong phòng, tạm rời phòng, đã hoàn thành, lỗi vào phòng), URL nhúng phòng học và nhãn/badge trạng thái.
+- **Input & Nguồn cấp Input:** `Model` (`SessionDto`), `ViewData["JoinFailed"]`, `ViewData["Error"]`, `ViewData["_LayoutErrorRendered"]`, `User.Identity?.Name`.
 - **Cách xử lý:**
-  - `openJoinUtc = DateTime.SpecifyKind(Model.ThoiGianBatDau, DateTimeKind.Utc).AddMinutes(-15)`: mở phòng điểm danh trước 15 phút.
-  - `isBeforeOpenWindow = DateTime.UtcNow < openJoinUtc`.
-  - `joinFailed = ViewData["JoinFailed"] as bool? == true`.
-  - `isActiveInRoom = !joinFailed && !Model.DaHoanThanhNghiemThu && !Model.HocSinhDaRoiPhong && !isBeforeOpenWindow`.
-  - Tạo `displayName = Uri.EscapeDataString(User.Identity?.Name ?? "Học sinh DONET")`, chuẩn hóa `safeRoomSlug` (chỉ giữ `[a-zA-Z0-9\-]`), dựng `jitsiBaseUrl = https://meet.jit.si/DONET-Academy-{safeRoomSlug}` và `jitsiEmbedUrl` tắt prejoinPage, tắt mic ban đầu (`startWithAudioMuted=true`), tắt deep linking và gắn `userInfo.displayName`.
-  - Xác định `statusLabel` và `statusBadge` theo thứ tự ưu tiên: `DaHoanThanhNghiemThu` → `HocSinhDaRoiPhong` (`"Tạm rời phòng (chờ vào lại)"`) → `DisplayFormatHelper.StatusText(Model.TrangThai)`.
-  - Tính `leaveDeadlineUtc`: cộng thêm 15 phút vào `Model.ThoiGianRoiPhongHocSinh` (UTC) nếu có giá trị.
-- **Output & Nơi nhận Output:** Các biến Razor cục bộ dùng để render thuộc tính `data-*` ở container gốc, header, và 5 nhánh giao diện bên dưới.
+  - `startUtc = DateTime.SpecifyKind(Model.ThoiGianBatDau, DateTimeKind.Utc)`, `openJoinUtc = startUtc.AddMinutes(-15)`.
+  - `isBeforeStart = DateTime.UtcNow < startUtc`, `isBeforeOpenWindow = DateTime.UtcNow < openJoinUtc`.
+  - `isCancelledOrAbsent = Model.TrangThaiDatLich == "DaHuy" || Model.TrangThai == "VangMat"` (ngăn nhúng phòng học nếu ca đã bị hủy hoặc vắng mặt).
+  - `isActiveInRoom = !joinFailed && !Model.DaHoanThanhNghiemThu && !isCancelledOrAbsent && !Model.HocSinhDaRoiPhong && !isBeforeOpenWindow`.
+  - `hasBannerError = ViewData["_LayoutErrorRendered"] is true || !string.IsNullOrWhiteSpace(ViewData["Error"] as string)` (tránh lặp thông báo lỗi ở card `joinFailed`).
+  - Xác định `statusLabel` và `statusBadge`: ưu tiên `DaHoanThanhNghiemThu` → `TrangThaiDatLich == "DaHuy" && TrangThai != "VangMat"` (`DaHuy`) → `VangMat` → `HocSinhDaRoiPhong` → `DisplayFormatHelper.StatusText(Model.TrangThai)`.
+  - Tính `leaveDeadlineUtc`: cộng thêm 15 phút vào `Model.ThoiGianRoiPhongHocSinh`.
+- **Output & Nơi nhận Output:** Các biến Razor cục bộ điều khiển 6 nhánh giao diện và thuộc tính `data-*` của container gốc.
 
-### 2.2. Container gốc & Header phòng học (`StudentRoom.cshtml`, dòng 32–66)
-- **Nhiệm vụ:** Khai báo cấu hình đồng bộ realtime/beacon qua `data-*`, render `_ErrorBanner`, tiêu đề phòng học, nút quay lại (khi không active trong phòng) và nút mở tab Jitsi toàn màn hình (khi active).
-- **Input & Nguồn cấp Input:** Các biến Razor ở mục 2.1, `Model.MaPhienHoc`, `Model.TenMonHoc`, `Model.MaPhong`.
+### 2.2. Container gốc & Header phòng học (`StudentRoom.cshtml`, dòng 41–79)
+- **Nhiệm vụ:** Khai báo cấu hình đồng bộ realtime/beacon qua `data-*`, render `_ErrorBanner`, tiêu đề phòng học, link quay lại (khi `!isActiveInRoom`) và nút `"Mở phòng học toàn màn hình"` (khi `isActiveInRoom == true`, không còn chữ `"Jitsi"`).
 - **Cách xử lý:**
-  - Gắn `data-classroom-room="true"`, `data-room-role="student"`, `data-session-id="@Model.MaPhienHoc"`, `data-status-url="/Classroom/Status/@Model.MaPhienHoc"`, `data-keepalive-url="/Classroom/KeepAlive/@Model.MaPhienHoc"`, `data-self-left`, `data-is-completed`, `data-before-open`, `data-open-join-utc`.
-  - Chỉ gắn `data-classroom-active="true"` và `data-leave-beacon-url="/Classroom/LeaveBeacon/@Model.MaPhienHoc"` khi `isActiveInRoom == true`.
-  - **Ẩn/hiện điều kiện:** Link `&larr; Quay lại lịch học 1-1` (`/Student/Tutors?tab=bookings`) chỉ hiển thị khi `!isActiveInRoom` (tránh học sinh bấm thoát trực tiếp khi đang trong ca; nếu active thì mọi click `<a>` nội bộ bị `initActiveClassroomLeaveGuard` chặn lại để bắn beacon rời phòng trước). Nút `Mở tab Jitsi toàn màn hình` (`target="_blank"`) chỉ hiển thị khi `isActiveInRoom == true`.
-- **Output & Nơi nhận Output:**
-  - `tv4-tutoring.js` (`initClassroomRealtimeSync`) đọc `data-classroom-room`, `data-status-url` để polling `/Classroom/Status/{id}` mỗi 4 giây (cập nhật `#sessionHeaderStatusBadge`, `#teacherAttendanceBadge`, `#studentAttendanceBadge`, `#partnerLiveStatusBanner`, hoặc reload trang khi `daHoanThanhNghiemThu` / `hocSinhDaRoiPhong` đổi).
-  - `tv4-tutoring.js` (`initActiveClassroomLeaveGuard`) đọc `data-classroom-active="true"`, `data-keepalive-url`, `data-leave-beacon-url` để gửi `POST /Classroom/KeepAlive/{id}` mỗi 45 giây và `POST /Classroom/LeaveBeacon/{id}?mode=...` khi rời trang/click link/đóng tab.
+  - Gắn `data-classroom-room="true"`, `data-room-role="student"`, `data-session-id`, `data-status-url`, `data-keepalive-url`, `data-self-left`, `data-is-completed`, **`data-has-cancel="@Model.DaCoYeuCauHuy..."`**, **`data-cancel-status="@(Model.TrangThaiYeuCauHuy ?? "")"`**, `data-before-open`, `data-open-join-utc`.
+  - Chỉ gắn `data-classroom-active="true"` và `data-leave-beacon-url` khi `isActiveInRoom == true`.
 
-### 2.3. Nhánh 1: Buổi học đã hoàn thành (`Model.DaHoanThanhNghiemThu == true`, dòng 68–121)
-- **Nhiệm vụ:** Hiển thị thông báo hoàn thành buổi học, nút điều hướng đánh giá giáo viên, ghi chú của giáo viên, tóm tắt buổi học và thời điểm điểm danh cuối cùng.
-- **Input & Nguồn cấp Input:** `Model.TenMonHoc`, `Model.TenGiaoVien`, `Model.GhiChuBuoiHoc`, `Model.MaDatLich`, `Model.ThoiGianBatDau`, `Model.ThoiGianKetThuc`, `Model.GiaTien`, `Model.GioVaoGiaoVien`, `Model.GioVaoHocSinh`.
-- **Cách xử lý:**
-  - Render thẻ chúc mừng với nút `Đánh giá giáo viên ngay` trỏ tới `/Student/Tutors?tab=bookings`.
-  - Hiển thị `Model.GhiChuBuoiHoc` (với `white-space: pre-wrap`) hoặc trạng thái rỗng `"Giáo viên chưa để lại ghi chú cho buổi học này."`.
-  - Cột phải dùng `DisplayFormatHelper.FormatSessionRange` và `DisplayFormatHelper.FormatVnTimePeriodSeconds` hiển thị giờ học và giờ vào của GV/HS.
-- **Output & Nơi nhận Output:** Điều hướng về `TutorsController.Index(tab: "bookings")` để học sinh mở modal đánh giá.
-
-### 2.4. Nhánh 2: Học sinh đang tạm rời phòng (`Model.HocSinhDaRoiPhong == true`, dòng 122–172)
-- **Nhiệm vụ:** Cảnh báo quy tắc tối đa 15 phút rời phòng, hiển thị đồng hồ đếm ngược `#studentLeaveCountdown` và cung cấp form vào lại phòng.
-- **Input & Nguồn cấp Input:** `leaveDeadlineUtc`, `Model.ThoiGianRoiPhongHocSinh`, `Model.MaPhienHoc`, `Model.MaDatLich`, `Model.TenMonHoc`, `Model.TenGiaoVien`, `Model.GiaTien`.
-- **Cách xử lý:**
-  - Gắn `data-deadline-utc="@(leaveDeadlineUtc?.ToString("O") ?? "")"` lên `#studentLeaveCountdown` (mặc định text `"15:00"`).
-  - Form `#studentRejoinForm` (`method="post"`, `action="/Classroom/Rejoin"`, `data-donet-submit-once="true"`, `data-bypass-leave-guard="true"`) chứa `@Html.AntiForgeryToken()` và `<input type="hidden" name="id" value="@Model.MaPhienHoc" />`.
-- **Output & Nơi nhận Output:** Submit form gọi `ClassroomController.Rejoin(int id)` (`POST /Classroom/Rejoin`), đồng thời chịu kiểm soát chống double-submit trong `tv4-tutoring.js` (`initDoubleSubmitGuards`).
-
-### 2.5. Nhánh 3: Chưa đến giờ mở lớp (`isBeforeOpenWindow == true`, dòng 173–201)
-- **Nhiệm vụ:** Thông báo phòng học sẽ mở điểm danh 15 phút trước giờ bắt đầu và hiển thị thông tin buổi học.
-- **Input & Nguồn cấp Input:** `openJoinUtc`, `DisplayFormatHelper.FormatVnDateTime(openJoinUtc)`, `Model`.
-- **Cách xử lý:** Render card thông báo và nút quay lại `/Student/Tutors?tab=bookings`. Ngoài ra `initClassroomRealtimeSync` trong `tv4-tutoring.js` sẽ đọc `data-before-open="true"` và `data-open-join-utc` để tự động refresh trang (`window.location.replace('/Classroom/Room/' + sessionId)`) khi chạm mốc mở phòng (tối đa 2 lần thử trong `sessionStorage`).
-- **Output & Nơi nhận Output:** Tự reload vào `ClassroomController.Room(id)` khi tới giờ mở phòng hoặc user bấm quay lại `/Student/Tutors?tab=bookings`.
-
-### 2.6. Nhánh 4: Vào phòng thất bại (`joinFailed == true`, dòng 202–230)
-- **Nhiệm vụ:** Hiển thị thông báo lỗi khi gọi API `/join` không thành công (quá hạn, đã hủy, đang có yêu cầu hủy chờ duyệt...).
-- **Input & Nguồn cấp Input:** `ViewData["Error"]` (từ `ClassroomController.Room`), `Model`.
-- **Cách xử lý:** Render card cảnh báo đỏ hiển thị `ViewData["Error"]` (hoặc thông báo fallback) và nút quay lại `/Student/Tutors?tab=bookings`.
-- **Output & Nơi nhận Output:** Điều hướng về `TutorsController.Index(tab: "bookings")`.
-
-### 2.7. Nhánh 5: Đang học trực tuyến trong phòng (`else` / `isActiveInRoom == true`, dòng 231–349)
-- **Nhiệm vụ:** Nhúng phòng họp video Jitsi Meet, hiển thị thông tin buổi học, trạng thái điểm danh realtime của GV & HS, banner cảnh báo đối tác rời phòng/mất kết nối, ghi chú giáo viên và form tạm rời phòng.
-- **Input & Nguồn cấp Input:** `jitsiEmbedUrl`, `Model.MaPhong`, `Model.ThoiGianBatDau`, `Model.ThoiGianKetThuc`, `Model.GioVaoGiaoVien`, `Model.GioVaoHocSinh`, `Model.GiaoVienDaRoiPhong`, `Model.GiaoVienTamMatKetNoi`, `Model.HocSinhDaRoiPhong`, `Model.HocSinhTamMatKetNoi`, `Model.ThoiGianRoiPhongGiaoVien`, `Model.GhiChuBuoiHoc`.
-- **Cách xử lý:**
-  - Render `<iframe id="donetJitsiFrame" src="@jitsiEmbedUrl" allow="camera; microphone; fullscreen; display-capture; autoplay; clipboard-write" allowfullscreen>` chiều cao `640px`.
-  - Render `#teacherAttendanceBadge` và `#studentAttendanceBadge` theo 4 mức: `DaRoiPhong` → `TamMatKetNoi` → `GioVao*.HasValue` → `"Chưa điểm danh"`.
-  - Render `#partnerLiveStatusBanner` (ẩn bằng `d-none` nếu giáo viên bình thường), mang `data-partner-left` và `data-partner-leave-utc` để `tv4-tutoring.js` (`initPartnerBannerFromSsr` & `renderPartnerBanner`) đếm ngược 30 phút nếu giáo viên tạm rời phòng.
-  - Nếu `Model.GhiChuBuoiHoc` khác rỗng, hiển thị card `Ghi Chú Của Giáo Viên`.
-  - Render form `#studentLeaveForm` (`method="post"`, `action="/Classroom/Leave"`, `data-donet-submit-once="true"`, `data-bypass-leave-guard="true"`) với hidden `id=@Model.MaPhienHoc`.
-- **Output & Nơi nhận Output:** Submit `#studentLeaveForm` gọi `ClassroomController.Leave(int id)` (`POST /Classroom/Leave`). Flag `data-bypass-leave-guard="true"` báo cho `initActiveClassroomLeaveGuard` trong `tv4-tutoring.js` đặt `window.__donetBypassLeaveGuard = true` để không bắn thêm `LeaveBeacon` trùng lặp.
+### 2.3. Nhánh 1: Buổi học đã hoàn thành (`Model.DaHoanThanhNghiemThu == true`) — Nhánh 2: Tạm rời phòng (`Model.HocSinhDaRoiPhong == true`) — Nhánh 3: Đã hủy/Vắng mặt (`isCancelledOrAbsent == true`) — Nhánh 4: Chưa mở lớp (`isBeforeOpenWindow`) — Nhánh 5: Vào phòng thất bại (`joinFailed`) — Nhánh 6: Đang học trực tuyến (`isActiveInRoom`) (`StudentRoom.cshtml`, dòng 81–401)
+- **Nhánh 3 mới (`isCancelledOrAbsent`, dòng 202–233):** Khi lịch `DaHuy` hoặc phiên `VangMat`, hiển thị card xám `"Lịch học 1-1 này đã được hủy"` / `"Phiên học đã đóng do vắng mặt"` kèm nút quay lại `/Student/Tutors?tab=bookings` (không hiện iframe phòng học).
+- **Nhánh 5 (`joinFailed`):** Nếu `hasBannerError == true`, nhắc học sinh kiểm tra thông báo lỗi ở đầu trang thay vì lặp lại text lỗi thô.
+- **Nhánh 6 (`else` / `isActiveInRoom`):**
+  - Thanh tiêu đề card iframe hiển thị `"Phòng học trực tuyến 1-1 DONET"`; khung iframe responsive `height: clamp(420px, 68vh, 640px)`.
+  - Nếu `isBeforeStart == true` (đang ở phòng chờ trước giờ bắt đầu — Quyết định #2): card rời phòng hiển thị thêm nhắc nhở `"Trước giờ bắt đầu ca học, nếu bạn rời khỏi phòng thì trạng thái điểm danh sẽ bị hủy tạm thời — hãy vào lại trước giờ học để giữ điểm danh."`.
+- **Output & Nơi nhận Output:** `initClassroomRealtimeSync` đọc `data-has-cancel` & `data-cancel-status` để tự reload ngay khi có thay đổi hủy buổi; `#studentLeaveForm` gọi `ClassroomController.Leave` (và nếu `isBeforeStart` thì controller điều hướng ra `/Student/Tutors?tab=bookings`).
 
 ### 2.8. Section Scripts & Đồng hồ đếm ngược 15 phút (`StudentRoom.cshtml`, dòng 352–392)
 - **Nhiệm vụ:** Nạp `~/js/modules/tv4-tutoring.js` và (khi `Model.HocSinhDaRoiPhong == true`) chạy IIFE đếm ngược thời gian còn lại để học sinh vào lại phòng.
@@ -3890,19 +3654,23 @@ Tài liệu này mô tả chi tiết 100% cấu trúc, khối Razor (`@{ ... }`)
 
 ---
 
-## 3. `DONET_Academy.Web\Views\Classroom\TeacherRoom.cshtml` (462 dòng)
+## 3. `DONET_Academy.Web\Views\Classroom\TeacherRoom.cshtml` (509 dòng)
 
 - **`@model` & Nguồn truyền dữ liệu:**
   - `@model DONET_Academy.Core.Contracts.SessionDto`.
   - **Controller/Action truyền xuống:** `ClassroomController.Room(int id)` trả về `View("TeacherRoom", session)` (khi `isTeacher == true`). Có thể kèm `ViewData["Error"]`, `ViewData["JoinFailed"]`, `TempData["Error"]`, `TempData["Success"]`.
 
-### 3.1. Khối Razor tính toán quyền kết thúc ca (96% thời lượng) & trạng thái phòng (`TeacherRoom.cshtml`, dòng 2–39)
-- **Nhiệm vụ:** Tính toán các biến trạng thái mở phòng, kiểm tra yêu cầu hủy chờ duyệt, ngưỡng 96% thời lượng mở khóa nút nghiệm thu, tỷ lệ phần trăm học phí giáo viên nhận, URL Jitsi và mốc hết hạn rời phòng 30 phút.
-- **Input & Nguồn cấp Input:** `Model` (`SessionDto`: `ThoiGianBatDau`, `ThoiGianKetThuc`, `DaCoYeuCauHuy`, `TrangThaiYeuCauHuy`, `DaHoanThanhNghiemThu`, `GiaoVienDaRoiPhong`, `GioVaoGiaoVien`, `TiLeSanNhan`, `MaPhong`, `MaPhienHoc`, `ThoiGianRoiPhongGiaoVien`), `ViewData["JoinFailed"]`, `User.Identity?.Name`.
+### 3.1. Khối Razor tính toán quyền kết thúc ca (96% thời lượng) & trạng thái phòng (`TeacherRoom.cshtml`, dòng 2–48)
+- **Nhiệm vụ:** Tính toán các biến trạng thái mở phòng, đã hủy/vắng mặt, kiểm tra yêu cầu hủy chờ duyệt, quyền ẩn/hiện hộp thao tác kết thúc ca (`canShowActionCard`) & quyền hủy ca (`canTeacherCancel`), ngưỡng 96% thời lượng mở khóa nút nghiệm thu, tỷ lệ phần trăm học phí giáo viên nhận, URL phòng họp và mốc hết hạn rời phòng 30 phút.
+- **Input & Nguồn cấp Input:** `Model` (`SessionDto`), `ViewData["JoinFailed"]`, `ViewData["Error"]`, `ViewData["_LayoutErrorRendered"]`, `User.Identity?.Name`.
 - **Cách xử lý:**
   - `openJoinUtc = startUtc.AddMinutes(-15)`; `isBeforeOpenWindow = DateTime.UtcNow < openJoinUtc`.
   - `hasPendingCancel = Model.DaCoYeuCauHuy && Model.TrangThaiYeuCauHuy == "ChoDuyet"`.
-  - `isActiveInRoom = !joinFailed && !Model.DaHoanThanhNghiemThu && !Model.GiaoVienDaRoiPhong && !isBeforeOpenWindow`.
+  - `isCancelledOrAbsent = Model.TrangThaiDatLich == "DaHuy" || Model.TrangThai == "VangMat"`.
+  - `isActiveInRoom = !joinFailed && !Model.DaHoanThanhNghiemThu && !isCancelledOrAbsent && !Model.GiaoVienDaRoiPhong && !isBeforeOpenWindow`.
+  - `hasBannerError = ViewData["_LayoutErrorRendered"] is true || !string.IsNullOrWhiteSpace(ViewData["Error"] as string)`.
+  - **`canShowActionCard = !joinFailed && Model.TrangThaiDatLich != "DaHuy" && Model.TrangThai != "VangMat"`** (ẩn khối thao tác kết thúc/hủy buổi dạy khi vào phòng lỗi hoặc ca đã hủy/vắng mặt).
+  - **`canTeacherCancel = DateTime.UtcNow < endUtc`** (ẩn nút hủy khi đã qua giờ kết thúc ca).
   - `duration = endUtc - startUtc`; `unlockUtc = startUtc + TimeSpan.FromTicks((long)Math.Ceiling(duration.Ticks * 0.96))`.
   - `canCompleteByTime = DateTime.UtcNow >= unlockUtc && Model.GioVaoGiaoVien.HasValue && !Model.GiaoVienDaRoiPhong && !hasPendingCancel`.
   - `isTooEarly = DateTime.UtcNow < startUtc`.
@@ -3910,40 +3678,26 @@ Tài liệu này mô tả chi tiết 100% cấu trúc, khối Razor (`@{ ... }`)
   - `leaveDeadlineUtc`: `Model.ThoiGianRoiPhongGiaoVien` + 30 phút (UTC).
 - **Output & Nơi nhận Output:** Các biến Razor điều khiển giao diện chính, card thao tác bên phải, modal hủy và các `<script>` inline.
 
-### 3.2. Container gốc, Header & 5 nhánh nội dung cột trái (`TeacherRoom.cshtml`, dòng 41–164)
-- **Nhiệm vụ:** Gắn metadata `data-*` cho `tv4-tutoring.js`, hiển thị header và nội dung chính theo 5 trạng thái phòng dạy.
-- **Input & Nguồn cấp Input:** Các biến Razor ở mục 3.1.
+### 3.2. Container gốc, Header & 6 nhánh nội dung cột trái (`TeacherRoom.cshtml`, dòng 50–194)
+- **Nhiệm vụ:** Gắn metadata `data-*` cho `tv4-tutoring.js`, hiển thị header và nội dung chính theo 6 trạng thái phòng dạy.
 - **Cách xử lý:**
-  - Container gốc gắn `data-classroom-room="true"`, `data-room-role="teacher"`, `data-session-id`, `data-status-url="/Classroom/Status/@Model.MaPhienHoc"`, `data-keepalive-url="/Classroom/KeepAlive/@Model.MaPhienHoc"`, `data-self-left="@Model.GiaoVienDaRoiPhong..."`, `data-is-completed`, `data-before-open`, `data-open-join-utc`, và chỉ gắn `data-classroom-active="true"` + `data-leave-beacon-url` khi `isActiveInRoom == true`.
-  - Link `&larr; Quay lại danh sách lớp dạy` (`/Teacher/Classrooms`) ẩn khi `isActiveInRoom == true`. Nút `Mở tab Jitsi toàn màn hình` hiện khi `isActiveInRoom == true`.
-  - Cột trái (`col-lg-8 col-xl-9`) rẽ 5 nhánh:
-    1. `Model.DaHoanThanhNghiemThu`: Card xanh lá thông báo hoàn thành và đã chuyển học phí vào ví.
-    2. `Model.GiaoVienDaRoiPhong`: Card vàng cảnh báo quy định vi phạm rời quá 30 phút (chưa qua 50% thời lượng hoàn 100%, đã qua/đủ 50% hoàn 60% cho HS), đồng hồ `#teacherLeaveCountdown` (`data-deadline-utc`), và form `#teacherRejoinForm` (`POST /Classroom/Rejoin`).
-    3. `isBeforeOpenWindow`: Card thông báo phòng dạy mở 15 phút trước giờ bắt đầu (`openJoinUtc`).
-    4. `joinFailed`: Card đỏ hiển thị lỗi từ `ViewData["Error"]` và nút về `/Teacher/Classrooms`.
-    5. Đang dạy trực tuyến: Render `<iframe id="donetJitsiFrame" src="@jitsiEmbedUrl">`.
-- **Output & Nơi nhận Output:** Form `#teacherRejoinForm` submit tới `ClassroomController.Rejoin(int id)`. `tv4-tutoring.js` chạy realtime sync và leave guard tương tự StudentRoom.
+  - Container gốc gắn thêm **`data-has-cancel="@Model.DaCoYeuCauHuy..."`**, **`data-cancel-status="@(Model.TrangThaiYeuCauHuy ?? "")"`** và các `data-*` như cũ; nút mở toàn màn hình đổi tên thành `"Mở phòng học toàn màn hình"`.
+  - Cột trái (`col-lg-8 col-xl-9`) rẽ 6 nhánh:
+    1. `Model.DaHoanThanhNghiemThu`: Card xanh lá thông báo hoàn thành.
+    2. `Model.GiaoVienDaRoiPhong`: Card vàng đếm ngược 30 phút & form `#teacherRejoinForm`.
+    3. **`isCancelledOrAbsent` (Nhánh mới):** Card xám thông báo `"Lịch dạy 1-1 này đã được hủy"` / `"Phiên dạy đã đóng do vắng mặt"` + link về `/Teacher/Classrooms`.
+    4. `isBeforeOpenWindow`: Card thông báo mở trước 15 phút.
+    5. `joinFailed`: Card đỏ; nếu `hasBannerError == true` thì hướng dẫn kiểm tra banner đầu trang.
+    6. Đang dạy trực tuyến: Render khung `"Phòng dạy trực tuyến 1-1 DONET"` + `<iframe id="donetJitsiFrame">` với chiều cao `clamp(420px, 68vh, 640px)`.
 
-### 3.3. Cột phải: Thông tin buổi dạy, Điểm danh & Thao tác kết thúc / hủy / rời phòng (`TeacherRoom.cshtml`, dòng 166–357)
-- **Nhiệm vụ:** Hiển thị thông tin buổi dạy, badge điểm danh GV/HS, banner học sinh tạm rời phòng (`#partnerLiveStatusBanner`), khối `Kết Thúc & Thao Tác Ca Dạy`, và form `Tạm rời phòng dạy`.
-- **Input & Nguồn cấp Input:** `Model`, `hasPendingCancel`, `canCompleteByTime`, `isTooEarly`, `unlockUtc`, `teacherSharePct`, `isActiveInRoom`.
+### 3.3. Cột phải: Thông tin buổi dạy, Điểm danh & Thao tác kết thúc / hủy / rời phòng (`TeacherRoom.cshtml`, dòng 196–403)
+- **Nhiệm vụ:** Hiển thị thông tin buổi dạy, badge điểm danh GV/HS, banner đối tác (`#partnerLiveStatusBanner`), khối `Kết Thúc & Thao Tác Ca Dạy` (chỉ render khi `canShowActionCard`), và form `Tạm rời phòng dạy`.
 - **Cách xử lý:**
-  - **Khối điểm danh & đối tác (dòng 179–236):** Render `#teacherAttendanceBadge`, `#studentAttendanceBadge` và `#partnerLiveStatusBanner` (`data-partner-left="@Model.HocSinhDaRoiPhong..."`, `data-partner-leave-utc`) để `tv4-tutoring.js` đếm ngược 15 phút nếu HS tạm rời phòng.
-  - **Khối Kết thúc & Thao tác ca dạy (dòng 239–338):**
-    - Nếu `Model.DaHoanThanhNghiemThu`: hiện alert thành công với `teacherSharePct%`.
-    - Nếu `hasPendingCancel`: khóa nút hoàn thành và nút hủy mới, hiện cảnh báo đang chờ Admin duyệt.
-    - Nếu `Model.GiaoVienDaRoiPhong`: nhắc vào lại trước 30 phút hoặc bấm nút mở modal `#cancelTeacherRoomModal`.
-    - Ngược lại (`else`):
-      + Nếu `!canCompleteByTime`: hiện `#teacherEarlyNotice` nêu rõ lý do (`Chưa điểm danh` / `Chưa tới giờ bắt đầu` / `Chưa đạt 96% thời lượng buổi dạy`, mốc mở khóa `DisplayFormatHelper.FormatVnTimePeriod(unlockUtc)`) kèm nút `Hủy buổi học — Hoàn 100% học phí cho học sinh` mở `#cancelTeacherRoomModal`.
-      + Luôn render `#teacherCompleteBox` (ẩn bằng `d-none` nếu `!canCompleteByTime`), gắn `data-unlock-utc="@unlockUtc.ToString("O")"` và `data-teacher-joined`. Bên trong là form `#teacherCompleteForm` (`method="post"`, `action="/Classroom/Complete"`, `data-donet-submit-once="true"`, `data-bypass-leave-guard="true"`) gồm `id`, `textarea[name="ghiChuBuoiHoc"]` (`maxlength="500"`), và nút hủy phụ mở `#cancelTeacherRoomModal`.
-  - **Khối Tạm rời phòng dạy (dòng 340–356):** Chỉ hiện khi `isActiveInRoom == true`; chứa form `#teacherLeaveForm` (`method="post"`, `action="/Classroom/Leave"`, `data-donet-submit-once="true"`, `data-bypass-leave-guard="true"`).
-- **Output & Nơi nhận Output:**
-  - `#teacherCompleteForm` → `ClassroomController.Complete(int id, string? ghiChuBuoiHoc)`.
-  - `#teacherLeaveForm` → `ClassroomController.Leave(int id)`.
+  - Khối `Kết Thúc & Thao Tác Ca Dạy` bọc trong **`@if (canShowActionCard)`**; mọi nút mở `#cancelTeacherRoomModal` chỉ render khi **`canTeacherCancel == true`** (`DateTime.UtcNow < endUtc`).
+  - Khối `Tạm rời phòng dạy`: nếu `isTooEarly == true` (trước giờ bắt đầu) hiển thị thêm ghi chú nhắc nhở điểm danh phòng chờ sẽ bị hủy tạm thời nếu giáo viên rời khỏi phòng trước giờ học (**Quyết định #2**).
 
-### 3.4. Modal Hủy Buổi Học (`#cancelTeacherRoomModal`, dòng 361–390)
-- **Nhiệm vụ:** Cho phép giáo viên hủy buổi dạy ngay tại phòng (tạo yêu cầu hủy hoàn 100% cho học sinh).
-- **Input & Nguồn cấp Input:** Hiển thị khi `!Model.DaHoanThanhNghiemThu && !hasPendingCancel`. Mở bằng `data-bs-toggle="modal" data-bs-target="#cancelTeacherRoomModal"`.
+### 3.4. Modal Hủy Buổi Học (`#cancelTeacherRoomModal`, dòng 407–436)
+- **Nhiệm vụ:** Cho phép giáo viên hủy buổi dạy ngay tại phòng (hoàn 100% cho HS); chỉ render DOM modal khi **`canShowActionCard && !Model.DaHoanThanhNghiemThu && !hasPendingCancel && canTeacherCancel`**.
 - **Cách xử lý:**
   - `initTeacherCancelModal()` trong `tv4-tutoring.js` xóa trắng `textarea[name="lyDoHuy"]` khi sự kiện `show.bs.modal` xảy ra.
   - Validate client: `textarea[name="lyDoHuy"]` có `minlength="5"`, `maxlength="500"`, `required`.
@@ -3962,7 +3716,7 @@ Tài liệu này mô tả chi tiết 100% cấu trúc, khối Razor (`@{ ... }`)
 
 ---
 
-## 4. `DONET_Academy.Web\Views\Classroom\AdminRoom.cshtml` (227 dòng)
+## 4. `DONET_Academy.Web\Views\Classroom\AdminRoom.cshtml` (216 dòng)
 
 - **`@model` & Nguồn truyền dữ liệu:**
   - `@model DONET_Academy.Core.Contracts.SessionDto`.
@@ -3970,25 +3724,19 @@ Tài liệu này mô tả chi tiết 100% cấu trúc, khối Razor (`@{ ... }`)
 
 ### 4.1. Khối Razor cấu hình Layout & trạng thái giám sát (`AdminRoom.cshtml`, dòng 1–25)
 - **Nhiệm vụ:** Gán Admin Layout và tính toán badge/nhãn trạng thái tổng hợp của phiên học dành cho màn hình giám sát chỉ đọc.
-- **Input & Nguồn cấp Input:** `Model` (`SessionDto`: `MaPhong`, `DaHoanThanhNghiemThu`, `TrangThaiDatLich`, `TrangThai`, `HocSinhDaRoiPhong`, `GiaoVienDaRoiPhong`, `HocSinhTamMatKetNoi`, `GiaoVienTamMatKetNoi`).
-- **Cách xử lý:**
-  - Đặt `Layout = "~/Areas/Admin/Views/Shared/_AdminLayout.cshtml"`.
-  - Xác định `statusBadge` và `statusLabel`: ưu tiên `DaHoanThanhNghiemThu` → `TrangThaiDatLich == "DaHuy"` → trạng thái tạm rời phòng của cả GV & HS / GV / HS → `DisplayFormatHelper.StatusText(Model.TrangThai)`.
-- **Output & Nơi nhận Output:** Biến dùng cho header và container gốc.
+- **Input & Nguồn cấp Input:** `Model` (`SessionDto`).
+- **Cách xử lý:** Đặt `Layout = "~/Areas/Admin/Views/Shared/_AdminLayout.cshtml"`; xác định `statusBadge` và `statusLabel`.
 
-### 4.2. Container giám sát realtime & 2 cột thông tin chỉ đọc (`AdminRoom.cshtml`, dòng 27–223)
-- **Nhiệm vụ:** Hiển thị toàn bộ thông số buổi học, học phí, ghi chú, nhật ký điểm danh, trạng thái kết nối GV/HS và thời gian thực tế theo chế độ chỉ đọc; đồng bộ tự động qua AJAX polling.
-- **Input & Nguồn cấp Input:** `Model` (`MaPhienHoc`, `MaDatLich`, `MaPhong`, `TenMonHoc`, `TenGiaoVien`, `TenHocSinh`, `ThoiGianBatDau`, `ThoiGianKetThuc`, `GiaTien`, `TrangThaiDatLich`, `DaHoanThanhNghiemThu`, `GhiChuBuoiHoc`, `GioVaoGiaoVien`, `GioVaoHocSinh`, `GiaoVienDaRoiPhong`, `GiaoVienTamMatKetNoi`, `ThoiGianRoiPhongGiaoVien`, `HocSinhDaRoiPhong`, `HocSinhTamMatKetNoi`, `ThoiGianRoiPhongHocSinh`, `BatDauThucTe`, `KetThucThucTe`).
+### 4.2. Container giám sát realtime & 2 cột thông tin chỉ đọc (`AdminRoom.cshtml`, dòng 27–212)
+- **Nhiệm vụ:** Hiển thị toàn bộ thông số buổi học, học phí, ghi chú, nhật ký điểm danh, trạng thái kết nối GV/HS và thời gian thực tế theo chế độ chỉ đọc; đồng bộ tự động qua AJAX polling và dừng polling khi vào trạng thái terminal.
 - **Cách xử lý:**
-  - Container gốc gắn `data-classroom-room="true"`, `data-room-role="admin"`, `data-session-id="@Model.MaPhienHoc"`, `data-status-url="/Classroom/Status/@Model.MaPhienHoc"`, `data-is-completed="@Model.DaHoanThanhNghiemThu.ToString().ToLowerInvariant()"`. Không gắn `data-classroom-active` hay `data-keepalive-url`.
-  - Header có link quay lại `/Admin/Tutoring/Sessions` và badge `"Chế độ chỉ đọc (Giám sát Admin)"`.
-  - Gắn các ID DOM chuẩn cho polling JS cập nhật: `#sessionHeaderStatusBadge`, `#adminBookingStatusText`, `#adminCompletedText`, `#teacherAttendanceBadge`, `#studentAttendanceBadge`, `#adminTeacherLeaveBadge`, `#adminStudentLeaveBadge`.
-  - Nếu `Model.BatDauThucTe.HasValue || Model.KetThucThucTe.HasValue` mới render block thời gian bắt đầu/kết thúc thực tế.
-- **Output & Nơi nhận Output:** `@section Scripts` nạp `~/js/modules/tv4-tutoring.js`. Hàm `initClassroomRealtimeSync` (với `role === 'admin'`) gọi `GET /Classroom/Status/{id}` mỗi 4 giây để cập nhật các badge/text nói trên và tự dừng interval khi `data.daHoanThanhNghiemThu == true`.
+  - Container gốc gắn thêm `data-has-cancel="@Model.DaCoYeuCauHuy..."`, `data-cancel-status="@(Model.TrangThaiYeuCauHuy ?? "")"` và **`data-is-terminal="@((Model.DaHoanThanhNghiemThu || Model.TrangThai == "VangMat" || Model.TrangThaiDatLich == "DaHuy").ToString().ToLowerInvariant())"`**.
+  - Gắn đủ 12 ID DOM chuẩn cho JS polling cập nhật: `#sessionHeaderStatusBadge`, `#adminBookingStatusText`, `#adminCompletedText`, **`#adminSessionNotes`**, `#teacherAttendanceBadge`, `#studentAttendanceBadge`, `#adminTeacherLeaveBadge`, **`#adminTeacherLeaveTime`**, `#adminStudentLeaveBadge`, **`#adminStudentLeaveTime`**, **`#adminActualStart`**, **`#adminActualEnd`** (luôn render sẵn các thẻ này trong DOM thay vì ẩn `if` ở server để JS cập nhật realtime ngay khi dữ liệu thay đổi).
+- **Output & Nơi nhận Output:** `initClassroomRealtimeSync` (với `role === 'admin'`) cập nhật cả 12 phần tử DOM này và gọi `stopAllTimers()` ngay khi `data-is-terminal === 'true'` / `isTerminalNow == true` / HTTP `403|400|404|409`.
 
 ---
 
-## 5. `DONET_Academy.Web\Areas\Teacher\Views\Schedule\Index.cshtml` (207 dòng)
+## 5. `DONET_Academy.Web\Areas\Teacher\Views\Schedule\Index.cshtml` (214 dòng)
 
 - **`@model` & Nguồn truyền dữ liệu:**
   - `@model DONET_Academy.Core.Contracts.TeacherSchedulePageDto` (gồm `Slots` và `ApprovedSubjects`).
@@ -3996,28 +3744,15 @@ Tài liệu này mô tả chi tiết 100% cấu trúc, khối Razor (`@{ ... }`)
 
 ### 5.1. Khối Razor khởi tạo thời gian mặc định & Header mở ca (`Schedule/Index.cshtml`, dòng 1–27)
 - **Nhiệm vụ:** Tính thời điểm mặc định cho modal mở ca (theo giờ Việt Nam UTC+7: bắt đầu `+30 phút`, kết thúc `+120 phút`) và hiển thị nút mở ca nếu giáo viên đã có môn học được duyệt.
-- **Input & Nguồn cấp Input:** `DateTime.UtcNow`, `Model.ApprovedSubjects.Count`.
-- **Cách xử lý:**
-  - `vnNow = DateTime.UtcNow.AddHours(7)`, format `yyyy-MM-ddTHH:mm` cho `defaultStart` và `defaultEnd`.
-  - Nếu `Model.ApprovedSubjects.Count > 0`: hiển thị nút `+ Mở Ca Dạy Mới` mở `#addSlotModal`. Ngược lại: hiển thị badge `"Hồ sơ hoặc môn dạy của bạn đang chờ Admin phê duyệt"`.
-  - Render `_ErrorBanner`.
-- **Output & Nơi nhận Output:** Giá trị mặc định cho input `datetime-local` trong `#addSlotModal`.
+- **Cách xử lý:** Dùng thống nhất thuật ngữ tiếng Việt `"Quản trị viên"` (thay `"Admin"`) trên các thông báo chờ phê duyệt.
 
-### 5.2. Bảng danh sách khung giờ rảnh & trạng thái rỗng (`Schedule/Index.cshtml`, dòng 29–110)
+### 5.2. Bảng danh sách khung giờ rảnh & trạng thái rỗng (`Schedule/Index.cshtml`, dòng 29–117)
 - **Nhiệm vụ:** Hiển thị danh sách ca rảnh đã mở của giáo viên hoặc trạng thái rỗng `_EmptyState`.
-- **Input & Nguồn cấp Input:** `Model.Slots` (`SlotDto`: `MaLichRanh`, `MaMonHoc`, `TenMonHoc`, `ThoiGianBatDau`, `ThoiGianKetThuc`, `GiaTien`, `TrangThai`, `TenHocSinhDat`, `RowVersionBase64`).
 - **Cách xử lý:**
-  - Nếu `Model.Slots.Count == 0`: thiết lập `EmptyTitle`, `EmptyDescription` và render `_EmptyState`.
-  - Nếu có dữ liệu: lặp `Model.Slots`, chọn màu badge theo `TrangThai` (`Trong`, `DaDat`, `DangHoc`, `HoanThanh`, khác), hiển thị giờ kết thúc rút gọn nếu cùng ngày VN (`DisplayFormatHelper.FormatVnTimePeriod`) hoặc đầy đủ ngày giờ nếu khác ngày.
-  - Cột `THAO TÁC`:
-    + Nếu `s.TrangThai == "Trong"`:
-      * Nút `Sửa` (`data-bs-toggle="modal"`, `data-bs-target="#editSlotModal"`) gắn các `data-*`: `data-slot-id`, `data-subject-id`, `data-start-iso` (UTC+7 `yyyy-MM-ddTHH:mm`), `data-end-iso`, `data-price`, `data-rowversion`.
-      * Form xóa inline (`method="post"`, `action="/Teacher/Schedule/Delete"`, `onsubmit="return confirm('Xác nhận xóa khung giờ trống #LR-@s.MaLichRanh?');"`), gửi `id=@s.MaLichRanh` + AntiForgeryToken.
-    + Nếu `s.TrangThai == "DaDat" || s.TrangThai == "DangHoc"`: link `Vào phòng dạy` (`/Teacher/Classrooms`).
-    + Các trạng thái khác: text `"Đã đóng"`.
-- **Output & Nơi nhận Output:**
-  - Nút `Sửa` kích hoạt `initEditSlotModal()` và `initScheduleSlotTimeSync()` trong `tv4-tutoring.js`.
-  - Form xóa gọi `ScheduleController.Delete(int id)` (`POST /Teacher/Schedule/Delete`).
+  - Với mỗi slot `s`: tính **`isExpiredEmpty = s.TrangThai == "Trong" && DateTime.SpecifyKind(s.ThoiGianBatDau, DateTimeKind.Utc) <= DateTime.UtcNow`**.
+  - Nếu `isExpiredEmpty == true`: đổi badge thành màu xám (`bg-secondary-subtle text-secondary`) với text `"Đã quá giờ"` và **ẩn nút `Sửa`** (chỉ giữ nút `Xóa` để tránh giáo viên bấm Sửa ca trống đã quá giờ).
+  - Các slot còn hạn ở `Trong`: giữ nguyên nút `Sửa` (nạp modal `#editSlotModal`) và form xóa inline.
+- **Output & Nơi nhận Output:** Nút `Sửa` → `initEditSlotModal()`/`initScheduleSlotTimeSync()`; Form xóa → `ScheduleController.Delete`.
 
 ### 5.3. Modal Mở Ca Dạy Mới (`#addSlotModal`, dòng 113–158)
 - **Nhiệm vụ:** Cho phép giáo viên tạo khung giờ rảnh mới cho môn học đã được Admin duyệt.
@@ -4038,356 +3773,90 @@ Tài liệu này mô tả chi tiết 100% cấu trúc, khối Razor (`@{ ... }`)
 
 ---
 
-## 6. `DONET_Academy.Web\Areas\Teacher\Views\Classrooms\Index.cshtml` (189 dòng)
+## 6. `DONET_Academy.Web\Areas\Teacher\Views\Classrooms\Index.cshtml` (214 dòng)
 
 - **`@model` & Nguồn truyền dữ liệu:**
   - `@model List<DONET_Academy.Core.Contracts.SessionDto>`.
-  - **Controller/Action truyền xuống:** `Areas/Teacher/Controllers/ClassroomsController.Index()`. Có thể kèm `ViewData["Error"]` (lỗi `GET api/tutoring/sessions/my`) hoặc `TempData["Error"]` / `TempData["Success"]` từ `Complete` và `RequestCancel`.
+  - **Controller/Action truyền xuống:** `Areas/Teacher/Controllers/ClassroomsController.Index()`.
 
-### 6.1. Header & Danh sách thẻ phiên học 1-1 (`Classrooms/Index.cshtml`, dòng 6–132)
-- **Nhiệm vụ:** Hiển thị tất cả phiên học 1-1 của giáo viên, trạng thái điểm danh, ghi chú và các nút thao tác tương ứng trạng thái ca dạy.
-- **Input & Nguồn cấp Input:** `Model` (`List<SessionDto>`).
+### 6.1. Header & Danh sách thẻ phiên học 1-1 (`Classrooms/Index.cshtml`, dòng 6–157)
+- **Nhiệm vụ:** Hiển thị tất cả phiên học 1-1 của giáo viên, trạng thái điểm danh, ghi chú và các nút thao tác tương ứng trạng thái ca dạy (chống link phòng trùng lặp và ẩn hủy khi hết giờ).
 - **Cách xử lý:**
-  - Nếu `Model.Count == 0`: render `_EmptyState` kèm nút hành động `"Mở thêm lịch rảnh"` (`/Teacher/Schedule`).
-  - Với mỗi `SessionDto p`:
-    + Tính `unlockUtc` (mốc 96% thời lượng buổi học theo UTC), `hasPendingCancel = p.DaCoYeuCauHuy && p.TrangThaiYeuCauHuy == "ChoDuyet"`, `canComplete = DateTime.UtcNow >= unlockUtc && p.GioVaoGiaoVien.HasValue && !p.GiaoVienDaRoiPhong && !hasPendingCancel`.
-    + Hiển thị link vào `/Classroom/Room/@p.MaPhienHoc` (cả ở link phòng trực tuyến lẫn nút `Mở phòng học 1-1`).
-    + Nếu `!p.DaHoanThanhNghiemThu`:
-      * Nếu `hasPendingCancel`: hiển thị badge `"Đang chờ duyệt hủy"`, ẩn nút hủy và nút hoàn thành.
-      * Ngược lại: hiển thị nút `Hủy buổi dạy (Hoàn 100%)` mở `#cancelTeacherModal` (mang `data-booking-id`, `data-subject`, `data-student`). Tiếp theo kiểm tra: nếu `canComplete` → hiện nút `Hoàn thành & Nhận tiền` mở `#completeSessionModal` (mang `data-session-id`, `data-subject`, `data-student`); nếu `p.GiaoVienDaRoiPhong` → hiện badge `"Đang tạm rời phòng"`; ngược lại → hiện badge `"Mở khóa kết thúc ca sau 96% thời lượng"` kèm `title` chứa giờ mở khóa.
-    + Nếu `p.DaHoanThanhNghiemThu`: hiển thị `"Đã chuyển học phí vào ví thành công"`.
-- **Output & Nơi nhận Output:** Điều hướng tới `ClassroomController.Room(id)`, hoặc mở `#completeSessionModal` / `#cancelTeacherModal`.
-
-### 6.2. Modal Hoàn thành buổi dạy (`#completeSessionModal`, dòng 135–157)
-- **Nhiệm vụ:** Xác nhận kết thúc ca dạy và nhập ghi chú kết quả buổi học từ trang danh sách lớp dạy.
-- **Input & Nguồn cấp Input:** `data-session-id`, `data-subject`, `data-student` từ nút bấm (được `initCompleteSessionModal()` trong `tv4-tutoring.js` đổ vào `[data-complete-summary]` và `input[name="id"]`).
-- **Cách xử lý:** Form `method="post"`, `action="/Teacher/Classrooms/Complete"`, `data-donet-submit-once="true"`, gồm `id`, `textarea[name="ghiChuBuoiHoc"]` (`maxlength="500"`).
-- **Output & Nơi nhận Output:** Submit POST tới `ClassroomsController.Complete(int id, string? ghiChuBuoiHoc)`.
-
-### 6.3. Modal Giáo viên hủy buổi dạy (`#cancelTeacherModal`, dòng 160–185) & Scripts (dòng 187–189)
-- **Nhiệm vụ:** Gửi yêu cầu hủy buổi dạy kèm lý do (hoàn 100% học phí cho học sinh).
-- **Input & Nguồn cấp Input:** `data-booking-id`, `data-subject`, `data-student` (được `initTeacherCancelModal()` trong `tv4-tutoring.js` điền vào `[data-teacher-cancel-summary]` và `input[name="maDatLich"]`).
-- **Cách xử lý:** Form `method="post"`, `action="/Teacher/Classrooms/RequestCancel"`, `data-donet-submit-once="true"`, validate `textarea[name="lyDoHuy"]` (`minlength="5"`, `maxlength="500"`, `required`). Nạp `~/js/modules/tv4-tutoring.js`.
-- **Output & Nơi nhận Output:** Submit POST tới `ClassroomsController.RequestCancel(int maDatLich, string lyDoHuy)`.
+  - Với mỗi `SessionDto p`: tính `startUtc`, `endUtc`, `isBeforeOpen = DateTime.UtcNow < startUtc.AddMinutes(-15)`, **`canTeacherCancel = DateTime.UtcNow < endUtc`**, **`isClosedAbsent = !p.DaHoanThanhNghiemThu && p.TrangThai == "VangMat"`**.
+  - Mục `Phòng trực tuyến`:
+    + Nếu `p.DaHoanThanhNghiemThu`: hiện link `"Xem tóm tắt buổi dạy (@p.MaPhong)"` tới `/Classroom/Room/@p.MaPhienHoc`.
+    + Ngược lại: chỉ hiển thị text `"Phòng 1-1 DONET (@p.MaPhong)"` (tránh trùng link với nút footer; nếu `!isClosedAbsent && isBeforeOpen` thì thêm `"· Mở phòng trước 15 phút"`).
+  - Footer hành động:
+    + `p.DaHoanThanhNghiemThu`: hiện text đã chuyển học phí vào ví.
+    + `isClosedAbsent`: hiện nút `"Xem chi tiết phiên"` tới `/Classroom/Room/@p.MaPhienHoc`.
+    + Đang active: nút `"Hủy buổi dạy (Hoàn 100%)"` chỉ hiển thị khi **`canTeacherCancel == true`** (`DateTime.UtcNow < endUtc`).
 
 ---
 
-## 7. `DONET_Academy.Web\Areas\Student\Views\Tutors\Index.cshtml` (360 dòng)
+## 7. `DONET_Academy.Web\Areas\Student\Views\Tutors\Index.cshtml` (388 dòng)
 
 - **`@model` & Nguồn truyền dữ liệu:**
   - `@model List<DONET_Academy.Core.Contracts.TutorListItemDto>`.
-  - **Controller/Action truyền xuống:** `Areas/Student/Controllers/TutorsController.Index(int? maMonHoc, string? search, decimal? maxPrice, string? tab)`.
-  - **`ViewBag` truyền xuống:**
-    + `ViewBag.MyBookings` (`List<BookingDto>`)
-    + `ViewBag.Subjects` (`List<LookupDto>`)
-    + `ViewBag.FollowedTeacherIds` (`HashSet<int>`)
-    + `ViewBag.CancelPolicy` (`CancelPolicyDto?`)
-    + `ViewBag.FilterMonHoc` (`int?`), `ViewBag.FilterSearch` (`string?`), `ViewBag.FilterMaxPrice` (`decimal?`), `ViewBag.ActiveTab` (`"bookings"` hoặc `"tutors"`).
+  - **Controller/Action truyền xuống:** `Areas/Student/Controllers/TutorsController.Index(...)`.
 
-### 7.1. Khối Razor đọc ViewBag, CSS nội bộ & Thanh Tab điều hướng (`Tutors/Index.cshtml`, dòng 1–65)
-- **Nhiệm vụ:** Đọc dữ liệu phụ trợ từ `ViewBag`, tính thông số chính sách hủy (`policyHours`, `policyPct`), định nghĩa style cho `#tutorTabs`, hiển thị `_ErrorBanner` và 2 nút tab (`Tìm Gia Sư`, `Lịch Học 1-1 Của Tôi`).
-- **Input & Nguồn cấp Input:** `ViewBag.*`, `Model.Count`.
-- **Cách xử lý:** Fallback `policyHours = cancelPolicy?.SoGioTruocBuoiHoc ?? 48`, `policyPct = (int)Math.Round((cancelPolicy?.TiLeHoanTien ?? 1.0) * 100)`. Gắn class `active` cho tab khớp `activeTab`.
-- **Output & Nơi nhận Output:** Chuyển đổi Bootstrap 5 tab (`#tab-tutors` ↔ `#tab-bookings`).
-
-### 7.2. Tab 1: Bộ lọc & Danh sách Gia sư + Ca rảnh (`#tab-tutors`, dòng 68–192)
-- **Nhiệm vụ:** Cho phép học sinh lọc gia sư theo từ khóa, môn học, học phí tối đa; theo dõi/bỏ theo dõi giáo viên; và chọn ca rảnh để đặt lịch.
-- **Input & Nguồn cấp Input:** `Model` (`List<TutorListItemDto>`), `subjects`, `followedIds`, `filterSearch`, `filterMonHoc`, `filterMaxPrice`.
+### 7.2. Tab 1: Bộ lọc & Danh sách Gia sư + Ca rảnh (`#tab-tutors`, dòng 68–215)
 - **Cách xử lý:**
-  - **Form lọc (`GET /Student/Tutors`, dòng 69–94):** Gửi `search`, `maMonHoc`, `maxPrice` (`min="50000"`, `step="10000"`). Nút `Xóa` trỏ về `/Student/Tutors`.
-  - **Trạng thái rỗng (dòng 96–103):** Render `_EmptyState` nếu `Model.Count == 0`.
-  - **Card từng gia sư (dòng 107–190):**
-    + Tạo avatar chữ cái đầu `initials` từ 2 từ cuối của `gv.HoTen`.
-    + Form Theo dõi (`POST /Student/Tutors/ToggleFollow`, `data-donet-submit-once="true"`): gửi `teacherId` và `currentlyFollowing` (`"true"`/`"false"`).
-    + Hiển thị điểm đánh giá (`gv.TongDanhGia == 0` → `"Chưa có đánh giá"`), số năm kinh nghiệm, bằng cấp, giới thiệu, danh sách môn dạy & giá.
-    + Hiển thị tối đa 4 ca rảnh sắp tới (`gv.LichRanhs.Take(4)`), mỗi ca có nút `Đặt ca này` trỏ tới `/Student/Tutors/Book/@s.MaLichRanh`.
-- **Output & Nơi nhận Output:**
-  - Form lọc → `TutorsController.Index(...)`.
-  - Form theo dõi → `TutorsController.ToggleFollow(int teacherId, bool currentlyFollowing)`.
-  - Link `Đặt ca này` → `TutorsController.Book(int id)`.
+  - **Form lọc (`GET /Student/Tutors`):** Layout responsive `col-lg-4/3/2/3`, nút `Lọc` và `Xóa` wrap linh hoạt.
+  - **Form Theo dõi (`POST /Student/Tutors/ToggleFollow`):** Gửi kèm 3 hidden input bảo toàn bộ lọc (`subjectId`, `search`, `maxPrice`).
+  - **Danh sách ca rảnh:** Hiển thị 4 ca đầu tiên (`gv.LichRanhs.Take(4)`); nếu `gv.LichRanhs.Count > 4`, render thêm thẻ **`<details>`** (`"Xem thêm @(gv.LichRanhs.Count - 4) khung giờ rảnh khác"`) chứa phần `Skip(4)` giúp học sinh xem hết lịch rảnh của gia sư.
 
-### 7.3. Tab 2: Danh sách Lịch Học 1-1 Của Tôi (`#tab-bookings`, dòng 195–292)
-- **Nhiệm vụ:** Hiển thị tất cả booking của học sinh kèm nút vào phòng học, nút yêu cầu hủy và nút đánh giá buổi học theo điều kiện trạng thái/thời gian.
-- **Input & Nguồn cấp Input:** `myBookings` (`List<BookingDto>`).
+### 7.3. Tab 2: Danh sách Lịch Học 1-1 Của Tôi (`#tab-bookings`, dòng 220–320)
 - **Cách xử lý:**
-  - Nếu `myBookings.Count == 0`: render `_EmptyState`.
-  - Với mỗi `BookingDto b`:
-    + Tính `startUtc` và `hoursLeft = (startUtc - DateTime.UtcNow).TotalHours`.
-    + Nếu `b.MaPhienHoc.HasValue && (b.TrangThai == "DaDat" || b.TrangThai == "DangDienRa")`: hiển thị nút `Vào phòng học` (`/Classroom/Room/@b.MaPhienHoc.Value`).
-    + Nếu `(b.TrangThai == "DaDat" || b.TrangThai == "ChoXacNhan" || b.TrangThai == "DangDienRa") && (!b.DaCoYeuCauHuy || b.TrangThaiYeuCauHuy == "TuChoi") && hoursLeft > 0`: hiển thị nút `Yêu cầu hủy` mở `#cancelBookingModal`, gắn đầy đủ `data-booking-id`, `data-subject`, `data-start`, `data-start-utc`, `data-hours-left`, `data-policy-hours` (`b.SoGioBaoTruocHuy`), `data-policy-rate` (`b.TiLeHoanDungHan * 100`).
-    + Nếu `b.TrangThai == "HoanThanh" && !b.DaDanhGia`: hiển thị nút `Đánh giá buổi học` mở `#reviewBookingModal` (`data-booking-id`, `data-teacher`, `data-subject`). Nếu `b.DaDanhGia`: hiện badge `"Đã đánh giá"`.
-- **Output & Nơi nhận Output:** Điều hướng tới `ClassroomController.Room`, hoặc mở `#cancelBookingModal` / `#reviewBookingModal`.
-
-### 7.4. Modal Yêu cầu hủy buổi học (`#cancelBookingModal`, dòng 297–320)
-- **Nhiệm vụ:** Hiển thị thông tin buổi học, tính toán thông báo chính sách hoàn tiền theo thời điểm mở modal và gửi yêu cầu hủy.
-- **Input & Nguồn cấp Input:** Các `data-*` từ nút `Yêu cầu hủy` (xử lý bởi `initCancelModal()` trong `tv4-tutoring.js`).
-- **Cách xử lý:**
-  - `initCancelModal()` tính lại `hoursLeft` theo `Date.parse(startUtc) - Date.now()` và đối chiếu `policyHours` & `policyRate` để đổi màu/nội dung `[data-cancel-policy-hint]` (xanh nếu đủ hạn và `policyRate > 0`, vàng nếu sát giờ hoặc `policyRate <= 0`).
-  - Form `method="post"`, `action="/Student/Tutors/RequestCancel"`, `data-donet-submit-once="true"`, validate `textarea[name="lyDoHuy"]` (`minlength="5"`, `maxlength="500"`, `required`).
-- **Output & Nơi nhận Output:** Submit POST tới `TutorsController.RequestCancel(int maDatLich, string lyDoHuy)`.
-
-### 7.5. Modal Đánh giá buổi học 1-5 sao (`#reviewBookingModal`, dòng 323–356) & Scripts (dòng 358–360)
-- **Nhiệm vụ:** Cho phép học sinh chọn số sao (1–5) và nhập nhận xét cho buổi học đã hoàn thành.
-- **Input & Nguồn cấp Input:** `data-booking-id`, `data-teacher`, `data-subject` từ nút mở modal; các nút `[data-star-value="1..5"]`.
-- **Cách xử lý:**
-  - `initReviewModal()` trong `tv4-tutoring.js` reset mặc định 5 sao khi mở modal, lắng nghe click các nút `[data-star-value]` để cập nhật `input[name="soSao"]`, đổi màu nút (`btn-warning text-dark` vs `btn-outline-secondary`) và cập nhật text mô tả vào `[data-star-label]`.
-  - Form `method="post"`, `action="/Student/Tutors/SubmitReview"`, `data-donet-submit-once="true"`, `textarea[name="binhLuan"]` (`maxlength="1000"`). Nạp `~/js/modules/tv4-tutoring.js`.
-- **Output & Nơi nhận Output:** Submit POST tới `TutorsController.SubmitReview(int maDatLich, int soSao, string? binhLuan)`.
+  - Tính thêm `isBeforeOpen = DateTime.UtcNow < startUtc.AddMinutes(-15)`.
+  - Dòng `Mã phòng`: nếu `b.TrangThai == "HoanThanh"` hiện link `"Xem tóm tắt buổi học"`; nếu `(DaDat || DangDienRa) && isBeforeOpen` hiện thông báo `"Mở phòng trước giờ học 15 phút"` (bỏ link trùng lặp khi đã có nút `"Vào phòng học"`).
+  - Nút `"Yêu cầu hủy"`: chỉ hiển thị khi **`b.TrangThai == "DaDat"`** (đã loại bỏ `DangDienRa`/`ChoXacNhan` để đồng nhất với `CancellationService`) và `(!b.DaCoYeuCauHuy || b.TrangThaiYeuCauHuy == "TuChoi") && hoursLeft > 0`.
 
 ---
 
 ## 8. `DONET_Academy.Web\Areas\Student\Views\Tutors\Book.cshtml` (70 dòng)
 
-- **`@model` & Nguồn truyền dữ liệu:**
-  - `@model DONET_Academy.Core.Contracts.BookingConfirmDto` (chứa `Slot` kiểu `SlotDto` và `Policy` kiểu `CancelPolicyDto`).
-  - **Controller/Action truyền xuống:** `Areas/Student/Controllers/TutorsController.Book(int id)`. Nếu có lỗi đặt lịch trước đó (ví dụ xung đột đồng thời hoặc không đủ số dư), `ConfirmBook` redirect lại `Book(id)` kèm `TempData["Error"]`.
-
-### 8.1. Khối thông tin ca học & Chính sách tạm giữ/hủy (`Book.cshtml`, dòng 1–50)
-- **Nhiệm vụ:** Hiển thị tóm tắt thông tin ca dạy (giáo viên, môn học, khung giờ, học phí tạm giữ) và chính sách hủy hiện hành để học sinh kiểm tra trước khi xác nhận thanh toán tạm giữ.
-- **Input & Nguồn cấp Input:** `Model.Slot` (`TenGiaoVien`, `TenMonHoc`, `ThoiGianBatDau`, `ThoiGianKetThuc`, `GiaTien`, `MaLichRanh`, `RowVersionBase64`), `Model.Policy` (`TenChinhSach`, `SoGioTruocBuoiHoc`, `TiLeHoanTien`).
-- **Cách xử lý:**
-  - Render `_ErrorBanner`.
-  - Format khung giờ bằng `DisplayFormatHelper.FormatSessionRange(slot.ThoiGianBatDau, slot.ThoiGianKetThuc)`.
-  - Tính phần trăm hoàn tiền `(policy.TiLeHoanTien * 100).ToString("0")` và hiển thị điều kiện hủy trước `policy.SoGioTruocBuoiHoc` giờ.
-- **Output & Nơi nhận Output:** Hiển thị thông tin xác nhận trên DOM; nút `Quay lại` điều hướng về `/Student/Tutors`.
-
-### 8.2. Form xác nhận đặt lịch & Tạm giữ học phí (`Book.cshtml`, dòng 52–70)
-- **Nhiệm vụ:** Gửi yêu cầu đặt lịch kèm `RowVersionBase64` chống double-booking và chống double-submit.
-- **Input & Nguồn cấp Input:** `slot.MaLichRanh`, `slot.RowVersionBase64`, `slot.GiaTien`.
-- **Cách xử lý:**
-  - Form `method="post"`, `action="/Student/Tutors/ConfirmBook"`, `data-donet-submit-once="true"`, chứa `@Html.AntiForgeryToken()`, `maLichRanh`, `rowVersionBase64`.
-  - Nạp `~/js/modules/tv4-tutoring.js` để `initDoubleSubmitGuards()` khóa nút submit và đổi text thành `"Đang đặt lịch..."` khi gửi.
-- **Output & Nơi nhận Output:** Submit POST tới `TutorsController.ConfirmBook(int maLichRanh, string? rowVersionBase64)` (gọi `POST api/tutoring/bookings`).
+- Không thay đổi cấu trúc chính; header dùng `flex-wrap` và cập nhật nhãn tiếng Việt `"sau khi Quản trị viên duyệt"`.
 
 ---
 
-## 9. `DONET_Academy.Web\Areas\Student\Views\Community\Index.cshtml` (195 dòng)
+## 9. `DONET_Academy.Web\Areas\Student\Views\Community\Index.cshtml` (211 dòng)
 
-- **`@model` & Nguồn truyền dữ liệu:**
-  - `@model DONET_Academy.Core.Contracts.PagedResult<DONET_Academy.Core.Contracts.PostListItemDto>`.
-  - **Controller/Action truyền xuống:** `Areas/Student/Controllers/CommunityController.Index(string? search, string sort = "newest", int page = 1)` (cho phép `Student`, `Teacher`, `Admin`).
-  - **`ViewBag` truyền xuống:** `ViewBag.FilterSearch` (`string?`), `ViewBag.FilterSort` (`string`, mặc định `"newest"`).
-
-### 9.1. Khối Razor phân Layout, Header, AntiForgery ẩn & Bộ lọc tìm kiếm (`Community/Index.cshtml`, dòng 1–42)
-- **Nhiệm vụ:** Chuyển sang Admin Layout nếu người dùng là Admin, render nút mở modal đăng bài, form ẩn giữ AntiForgery token cho AJAX Vote, và form lọc/sắp xếp bài viết.
-- **Input & Nguồn cấp Input:** `User.IsInRole(Tv1Roles.Admin)`, `ViewBag.FilterSearch`, `ViewBag.FilterSort`.
-- **Cách xử lý:**
-  - Nếu `User.IsInRole(Tv1Roles.Admin)` đặt `Layout = "~/Areas/Admin/Views/Shared/_AdminLayout.cshtml"`.
-  - Render `#communityAntiforgeryForm` (`class="d-none"`) chứa `@Html.AntiForgeryToken()` để `api-helper.js` (`window.DonetApi.post`) tự động lấy token khi vote.
-  - Form lọc (`method="get"`, `action="/Student/Community"`) cho phép nhập `search` và chọn `sort` (`newest`, `votes`, `views`).
-- **Output & Nơi nhận Output:**
-  - Form lọc gửi GET tới `CommunityController.Index(search, sort, page)`.
-  - Nút `+ Đăng Bài Thảo Luận` mở `#createPostModal`.
-
-### 9.2. Danh sách bài viết, Vote AJAX (+1 / -1) & Phân trang (`Community/Index.cshtml`, dòng 44–134)
-- **Nhiệm vụ:** Hiển thị danh sách bài đăng cộng đồng kèm hộp vote AJAX 1 phiếu/người, nút báo cáo vi phạm và thanh phân trang.
-- **Input & Nguồn cấp Input:** `Model.Items` (`List<PostListItemDto>`), `Model.TotalPages`, `Model.Page`, `search`, `sort`.
-- **Cách xử lý:**
-  - Nếu `Model.Items.Count == 0`: render `_EmptyState`.
-  - Với mỗi bài `p`:
-    + Hộp `[data-vote-box]`: render nút `+1` (`data-vote-post-id="@p.MaBaiDang"`, `data-vote-value="1"`), điểm `[data-vote-score]` (`@p.DiemVote`), nút `-1` (`data-vote-post-id="@p.MaBaiDang"`, `data-vote-value="-1"`). Làm nổi bật nút đã chọn theo `p.UserVote` (`1` → `btn-warning text-dark`, `-1` → `btn-danger text-white`).
-    + Hiển thị badge `"Bài của bạn"` nếu `p.LaCuaToi == true`.
-    + Nút `Báo cáo` chỉ hiện khi `!p.LaCuaToi`, mở `#reportViolationModal` kèm `data-target-type="BaiDang"`, `data-target-id="@p.MaBaiDang"`, `data-target-label="Bài đăng: @p.TieuDe"`.
-  - Nếu `Model.TotalPages > 1`: render pagination link `/Student/Community?search=...&sort=...&page=@i`.
-- **Output & Nơi nhận Output:**
-  - Click `+1` / `-1` được `initVoteButtons()` trong `tv4-community.js` bắt sự kiện: khóa 2 nút trong `[data-vote-box]`, gọi `window.DonetApi.post('/Student/Community/Vote/' + postId, { diemVote: value })` → `CommunityController.Vote(int id, VoteRequest request)` → cập nhật `[data-vote-score]`, hiệu ứng `pulseScore`, đổi class 2 nút theo `res.data.userVote`.
-  - Click tiêu đề hoặc `Xem & Thảo luận` điều hướng tới `CommunityController.Details(int id)`.
-
-### 9.3. Modal Đăng Bài Mới (`#createPostModal`), Modal Báo Cáo (`#reportViolationModal`) & Scripts (`Community/Index.cshtml`, dòng 137–195)
-- **Nhiệm vụ:** Tạo bài thảo luận mới hoặc gửi báo cáo vi phạm cho bài đăng.
-- **Input & Nguồn cấp Input:** Nhập liệu từ người dùng; `data-target-type`, `data-target-id`, `data-target-label` cho modal báo cáo.
-- **Cách xử lý:**
-  - `#createPostModal`: form `POST /Student/Community/Create`, `data-donet-submit-once="true"`, validate `tieuDe` (`minlength="5"`, `maxlength="250"`, `required`) và `noiDung` (`minlength="10"`, `maxlength="5000"`, `required`).
-  - `#reportViolationModal`: `initReportModal()` trong `tv4-community.js` đổ `loaiDoiTuong`, `maDoiTuong`, `[data-report-target-label]` khi mở modal và reset `lyDo`; form `POST /Student/Community/Report`, `data-donet-submit-once="true"`, validate `lyDo` (`minlength="5"`, `maxlength="500"`, `required`).
-  - Nạp `~/js/modules/tv4-community.js`.
-- **Output & Nơi nhận Output:**
-  - `Create` → `CommunityController.Create(string tieuDe, string noiDung)`.
-  - `Report` → `CommunityController.Report(string loaiDoiTuong, int maDoiTuong, string lyDo, int? returnPostId)`.
+- **Controller/Action:** `Student/CommunityController.Index(...)` (hỗ trợ `Student`, `Teacher`, `Admin`).
+- **Cập nhật UI & Quyền Admin:**
+  - Định nghĩa biến `isAdmin = User.IsInRole(Tv1Roles.Admin)` và `hasFilter = !string.IsNullOrWhiteSpace(search) || sort != "newest"`.
+  - Thanh bộ lọc bổ sung nút **`"Đặt lại"`** (`/Student/Community`) khi `hasFilter == true`; đồng thời `_EmptyState` phân biệt khi đang lọc (`"Không tìm thấy bài viết phù hợp"` + nút `"Đặt lại"`).
+  - Ẩn hoàn toàn nút `Báo cáo` trên từng bài viết và không render DOM modal `#reportViolationModal` khi **`isAdmin == true`**.
 
 ---
 
-## 10. `DONET_Academy.Web\Areas\Student\Views\Community\Details.cshtml` (193 dòng)
+## 10. `DONET_Academy.Web\Areas\Student\Views\Community\Details.cshtml` (196 dòng)
 
-- **`@model` & Nguồn truyền dữ liệu:**
-  - `@model DONET_Academy.Core.Contracts.PostDetailDto`.
-  - **Controller/Action truyền xuống:** `Areas/Student/Controllers/CommunityController.Details(int id)`.
-
-### 10.1. Chi tiết bài đăng, Vote AJAX & Thao tác Sửa / Xóa / Báo cáo (`Details.cshtml`, dòng 1–71)
-- **Nhiệm vụ:** Hiển thị toàn bộ nội dung bài đăng, số lượt xem, hộp vote AJAX, nút sửa/xóa (cho tác giả hoặc Admin) và nút báo cáo (cho người khác).
-- **Input & Nguồn cấp Input:** `Model` (`PostDetailDto`), `User.IsInRole(Tv1Roles.Admin)`.
-- **Cách xử lý:**
-  - Nếu `isAdmin` gán `Layout = "~/Areas/Admin/Views/Shared/_AdminLayout.cshtml"`.
-  - Render `_ErrorBanner` và `#communityAntiforgeryForm` (ẩn) chứa AntiForgeryToken.
-  - Hộp vote `[data-vote-box]` gắn `data-vote-post-id="@Model.MaBaiDang"` giống trang Index.
-  - Nếu `Model.LaCuaToi || isAdmin`: hiện nút `Chỉnh sửa` (mở `#editPostModal`) và form `Xóa bài` (`POST /Student/Community/Delete`, `data-donet-submit-once="true"`, `onsubmit="return confirm('Xác nhận xóa ẩn bài viết này?');"`).
-  - Nếu `!Model.LaCuaToi`: hiện nút `Báo cáo vi phạm` mở `#reportViolationModal` (`data-target-type="BaiDang"`, `data-target-id="@Model.MaBaiDang"`).
-- **Output & Nơi nhận Output:**
-  - Vote → `CommunityController.Vote` qua `tv4-community.js`.
-  - Xóa bài → `CommunityController.Delete(int id)`.
-
-### 10.2. Khu vực Bình luận & Thao tác trên từng bình luận (`Details.cshtml`, dòng 74–130)
-- **Nhiệm vụ:** Cho phép gửi bình luận mới, xem danh sách bình luận, xóa bình luận (tác giả/Admin) hoặc báo cáo bình luận.
-- **Input & Nguồn cấp Input:** `Model.MaBaiDang`, `Model.BinhLuans` (`List<CommentDto>`), `isAdmin`.
-- **Cách xử lý:**
-  - Form thêm bình luận (`POST /Student/Community/AddComment`, `data-donet-submit-once="true"`): validate `textarea[name="noiDung"]` (`minlength="2"`, `maxlength="2000"`, `required`), gửi kèm hidden `id=@Model.MaBaiDang`.
-  - Nếu `Model.BinhLuans.Count == 0`: hiển thị thông báo rỗng.
-  - Với mỗi bình luận `c`:
-    + Nếu `c.LaCuaToi || isAdmin`: form `POST /Student/Community/DeleteComment` (`onsubmit="return confirm('Xóa bình luận này?');"`), gửi `commentId=@c.MaBinhLuan` và `postId=@Model.MaBaiDang`.
-    + Nếu `!c.LaCuaToi`: nút `Báo cáo` mở `#reportViolationModal` với `data-target-type="BinhLuan"`, `data-target-id="@c.MaBinhLuan"`, `data-target-label="Bình luận #@c.MaBinhLuan của @c.TenNguoiDung"`.
-- **Output & Nơi nhận Output:**
-  - Thêm bình luận → `CommunityController.AddComment(int id, string noiDung)`.
-  - Xóa bình luận → `CommunityController.DeleteComment(int commentId, int postId)`.
-
-### 10.3. Modal Sửa Bài Viết (`#editPostModal`), Modal Báo Cáo (`#reportViolationModal`) & Scripts (`Details.cshtml`, dòng 133–193)
-- **Nhiệm vụ:** Cho phép tác giả/Admin sửa bài viết và người dùng báo cáo bài viết/bình luận.
-- **Input & Nguồn cấp Input:** Giá trị sẵn có `@Model.TieuDe`, `@Model.NoiDung`, `@Model.MaBaiDang` cho modal sửa; `data-target-*` cho modal báo cáo.
-- **Cách xử lý:**
-  - `#editPostModal` chỉ được render khi `Model.LaCuaToi || isAdmin`; form `POST /Student/Community/Edit`, `data-donet-submit-once="true"`, validate `tieuDe` (`minlength="5"`, `maxlength="250"`) và `noiDung` (`minlength="10"`, `maxlength="5000"`).
-  - `#reportViolationModal`: form `POST /Student/Community/Report` có thêm `<input type="hidden" name="returnPostId" value="@Model.MaBaiDang" />` để controller redirect lại đúng trang chi tiết sau khi báo cáo.
-  - Nạp `~/js/modules/tv4-community.js`.
-- **Output & Nơi nhận Output:**
-  - `Edit` → `CommunityController.Edit(int id, string tieuDe, string noiDung)`.
-  - `Report` → `CommunityController.Report(..., returnPostId)`.
+- **Cập nhật UI & Quyền Admin:**
+  - Form xóa bài dùng thông báo xác nhận `"Xác nhận xóa bài viết này?"` (bỏ từ `"xóa ẩn"`).
+  - Ẩn nút `Báo cáo vi phạm` trên bài viết, ẩn nút `Báo cáo` trên từng bình luận và không render modal `#reportViolationModal` khi **`isAdmin == true`**.
 
 ---
 
-## 11. `DONET_Academy.Web\Areas\Admin\Views\Tutoring\Slots.cshtml` (304 dòng)
+## 11. `DONET_Academy.Web\Areas\Admin\Views\Tutoring\Slots.cshtml` (330 dòng)
 
-- **`@model` & Nguồn truyền dữ liệu:**
-  - `@model DONET_Academy.Web.Areas.Admin.Controllers.AdminTutoringSlotsVm` (gồm `Slots`, `Bookings`, `Subjects`, `Teachers`, `ActiveTab`, `TeacherId`, `SubjectId`, `Status`, `FromDate`, `ToDate`).
-  - **Controller/Action truyền xuống:** `Areas/Admin/Controllers/TutoringController.Slots(...)`.
-
-### 11.1. CSS nội bộ, Header & Form bộ lọc chung (`Tutoring/Slots.cshtml`, dòng 1–102)
-- **Nhiệm vụ:** Định nghĩa style tab `.donet-nav-pills`, liên kết điều hướng nhanh sang `Sessions`, `Reviews`, `Moderation`, hiển thị `_ErrorBanner` và form lọc chung cho cả 2 tab.
-- **Input & Nguồn cấp Input:** `Model.ActiveTab`, `Model.Teachers`, `Model.Subjects`, `Model.TeacherId`, `Model.SubjectId`, `Model.Status`, `Model.FromDate`, `Model.ToDate`.
-- **Cách xử lý:**
-  - Form `GET /Admin/Tutoring/Slots` giữ trạng thái tab đang mở qua `<input type="hidden" name="tab" id="tutoringSlotsTabInput" value="@Model.ActiveTab" />`.
-  - Select `#filterStatus` chia 3 `<optgroup>`: `Chung` (`DaDat`, `HoanThanh`, `DaHuy`), `Lịch rảnh giáo viên` (`Trong`, `DangHoc`), `Lịch đã đặt` (`ChoXacNhan`, `DangDienRa`), nhãn qua `DisplayFormatHelper.StatusText`.
-  - Link `#tutoringSlotsResetLink` trỏ về `/Admin/Tutoring/Slots?tab=@Model.ActiveTab`.
-- **Output & Nơi nhận Output:** Gửi GET query tới `TutoringController.Slots(...)`.
-
-### 11.2. Thanh Tab & Tab 1: Bảng Lịch Rảnh Giáo Viên (`#pane-slots`, dòng 104–190)
-- **Nhiệm vụ:** Hiển thị danh sách khung giờ rảnh của toàn bộ giáo viên (chỉ đọc) hoặc `_EmptyState`.
-- **Input & Nguồn cấp Input:** `Model.Slots` (`List<SlotDto>`), `Model.ActiveTab`.
-- **Cách xử lý:**
-  - Render 2 nút tab `#tab-slots-btn` (`data-tab-value="slots"`) và `#tab-bookings-btn` (`data-tab-value="bookings"`).
-  - Nếu `Model.Slots.Count == 0`: render `_EmptyState` kèm link `"Xem tất cả lịch rảnh"` (`/Admin/Tutoring/Slots?tab=slots`).
-  - Nếu có dữ liệu: hiển thị mã lịch, môn học, tên GV + mã hồ sơ GV, khung giờ (`FormatSessionRange`), học phí, tên học sinh đặt (hoặc `"—"`), badge trạng thái.
-- **Output & Nơi nhận Output:** Hiển thị dữ liệu giám sát cho Admin.
-
-### 11.3. Tab 2: Bảng Lịch Đã Đặt 1-1 (`#pane-bookings`, dòng 192–288) & Script inline đồng bộ tab (dòng 290–304)
-- **Nhiệm vụ:** Hiển thị danh sách booking 1-1 kèm trạng thái hủy/hoàn tất và link mở phòng học hoặc tra cứu phiên học; giữ đúng tab đang chọn khi bấm `Lọc` hoặc `Đặt lại`.
-- **Input & Nguồn cấp Input:** `Model.Bookings` (`List<BookingDto>`), sự kiện `shown.bs.tab` trên `#tutoringSlotsTabs`.
-- **Cách xử lý:**
-  - Nếu `Model.Bookings.Count == 0`: render `_EmptyState` trỏ `/Admin/Tutoring/Slots?tab=bookings`.
-  - Với mỗi booking `b`: hiển thị trạng thái chính, badge `Yêu cầu hủy` (nếu `b.DaCoYeuCauHuy`), badge `"Đã hoàn tất buổi học"` (nếu `b.DaHoanThanhNghiemThu`). Nếu `b.MaPhienHoc.HasValue` hiện 2 link: `Mở phòng học` (`/Classroom/Room/@b.MaPhienHoc.Value`) và `Xem phiên #@b.MaPhienHoc.Value` (`/Admin/Tutoring/Sessions?maDatLich=@b.MaDatLich`); ngược lại hiện `"Chưa tạo phòng"`.
-  - **Script inline (dòng 291–303):** Lắng nghe `shown.bs.tab` trên `#tutoringSlotsTabs button[data-bs-toggle="pill"]`, cập nhật `tutoringSlotsTabInput.value` và `tutoringSlotsResetLink.href` theo `data-tab-value`.
-- **Output & Nơi nhận Output:** Điều hướng tới `ClassroomController.Room(id)` hoặc `TutoringController.Sessions(maDatLich: ...)`, và giữ ngữ cảnh tab khi submit form lọc.
+- **Cập nhật bộ lọc & JS đồng bộ theo tab:**
+  - Khai báo `slotStatuses = ["Trong", "DaDat", "DangHoc", "HoanThanh", "DaHuy"]` và `bookingStatuses = ["ChoXacNhan", "DaDat", "DangDienRa", "HoanThanh", "DaHuy"]` để `#filterStatus` chỉ hiển thị đúng enum trạng thái của tab đang active.
+  - Link mở phòng trên tab `Bookings` đổi nhãn từ `"Mở phòng học"` thành `"Giám sát phòng"`.
+  - Script inline (dòng 285–329): bổ sung hàm `rebuildStatusOptions(tabKey)` để mỗi lần Admin chuyển tab `Lịch rảnh <-> Lịch đã đặt`, dropdown `#filterStatus` tự rebuild danh sách `<option>` tương ứng mà không còn optgroup trộn lẫn.
 
 ---
 
-## 12. `DONET_Academy.Web\Areas\Admin\Views\Tutoring\Sessions.cshtml` (145 dòng)
+## 12. `DONET_Academy.Web\Areas\Admin\Views\Tutoring\Sessions.cshtml` (145 dòng) & `13. Reviews.cshtml` (132 dòng)
 
-- **`@model` & Nguồn truyền dữ liệu:**
-  - `@model DONET_Academy.Web.Areas.Admin.Controllers.AdminTutoringSessionsVm` (gồm `Sessions`, `MaDatLich`, `Status`, `FromDate`, `ToDate`).
-  - **Controller/Action truyền xuống:** `Areas/Admin/Controllers/TutoringController.Sessions(int? maDatLich, string? status, DateTime? fromDate, DateTime? toDate)`.
-
-### 12.1. Header & Form bộ lọc phiên học (`Tutoring/Sessions.cshtml`, dòng 1–50)
-- **Nhiệm vụ:** Cung cấp điều hướng chéo giữa các trang quản trị TV4, hiển thị `_ErrorBanner` và form lọc phiên học theo mã lịch đặt, trạng thái phiên và khoảng ngày.
-- **Input & Nguồn cấp Input:** `Model.MaDatLich`, `Model.Status`, `Model.FromDate`, `Model.ToDate`.
-- **Cách xử lý:** Form `GET /Admin/Tutoring/Sessions` gồm `maDatLich` (`min="1"`), select `status` duyệt mảng `["ChuaDienRa", "DangDienRa", "DaHoanThanh", "VangMat"]` qua `DisplayFormatHelper.StatusText`, `fromDate`, `toDate`, và nút `Đặt lại`.
-- **Output & Nơi nhận Output:** Gửi GET request tới `TutoringController.Sessions(...)`.
-
-### 12.2. Bảng danh sách phiên học & Link giám sát phòng (`Tutoring/Sessions.cshtml`, dòng 52–145)
-- **Nhiệm vụ:** Hiển thị nhật ký điểm danh (giờ vào HS, giờ vào GV), thời gian thực tế, trạng thái phiên/lịch/hủy và nút mở màn hình giám sát chỉ đọc.
-- **Input & Nguồn cấp Input:** `Model.Sessions` (`List<SessionDto>`).
-- **Cách xử lý:**
-  - Nếu `Model.Sessions.Count == 0`: render `_EmptyState` trỏ `/Admin/Tutoring/Sessions`.
-  - Với mỗi `SessionDto s`: render badge phân biệt màu theo `s.TrangThai` và `s.TrangThaiDatLich`, kèm badge hủy nếu `s.DaCoYeuCauHuy`. Các cột thời gian dùng `DisplayFormatHelper.FormatSessionRange` và `DisplayFormatHelper.FormatVnDateTime` (hiển thị `"—"` nếu null).
-  - Cột `GIÁM SÁT` render link `Giám sát phòng` tới `/Classroom/Room/@s.MaPhienHoc`.
-- **Output & Nơi nhận Output:** Click `Giám sát phòng` gọi `ClassroomController.Room(id)` → mở `AdminRoom.cshtml`.
+- Điều chỉnh responsive Bootstrap grid cột filter (`col-lg-* col-md-*`, nút wrap) để hiển thị gọn gàng trên màn hình hẹp.
 
 ---
 
-## 13. `DONET_Academy.Web\Areas\Admin\Views\Tutoring\Reviews.cshtml` (132 dòng)
+## 14. `DONET_Academy.Web\Areas\Admin\Views\Moderation\Index.cshtml` (430 dòng)
 
-- **`@model` & Nguồn truyền dữ liệu:**
-  - `@model DONET_Academy.Web.Areas.Admin.Controllers.AdminTutoringReviewsVm` (gồm `Reviews`, `Teachers`, `MaDatLich`, `TeacherId`, `MinStars`, `MaxStars`).
-  - **Controller/Action truyền xuống:** `Areas/Admin/Controllers/TutoringController.Reviews(int? maDatLich, int? teacherId, int? minStars, int? maxStars)`.
-
-### 13.1. Header & Form bộ lọc đánh giá (`Tutoring/Reviews.cshtml`, dòng 1–62)
-- **Nhiệm vụ:** Cho phép Admin tra cứu đánh giá buổi học theo mã buổi đặt, giáo viên và khoảng số sao (1–5).
-- **Input & Nguồn cấp Input:** `Model.MaDatLich`, `Model.Teachers`, `Model.TeacherId`, `Model.MinStars`, `Model.MaxStars`.
-- **Cách xử lý:** Form `GET /Admin/Tutoring/Reviews` render input `maDatLich`, select `teacherId`, 2 select `minStars` / `maxStars` (1..5), nút `Lọc` và link `Đặt lại` (`/Admin/Tutoring/Reviews`).
-- **Output & Nơi nhận Output:** Gửi GET request tới `TutoringController.Reviews(...)`.
-
-### 13.2. Bảng danh sách đánh giá & Điểm trung bình theo bộ lọc (`Tutoring/Reviews.cshtml`, dòng 64–132)
-- **Nhiệm vụ:** Hiển thị danh sách đánh giá của học sinh và tính điểm sao trung bình trên tập kết quả đang lọc.
-- **Input & Nguồn cấp Input:** `Model.Reviews` (`List<ReviewDto>`).
-- **Cách xử lý:**
-  - Nếu `Model.Reviews.Count == 0`: render `_EmptyState` trỏ `/Admin/Tutoring/Reviews`.
-  - Nếu có dữ liệu: tính `@Model.Reviews.Average(x => x.SoSao).ToString("0.0") / 5` ngay trên Razor.
-  - Mỗi dòng hiển thị `#@r.MaDanhGia`, link `#@r.MaDatLich` trỏ tới `/Admin/Tutoring/Sessions?maDatLich=@r.MaDatLich`, môn học, giáo viên (+ `Mã GV` nếu `MaHoSoGiaoVien > 0`), học sinh, thời gian buổi học, badge điểm sao (`>=4` xanh, `==3` vàng, `<3` đỏ), bình luận và ngày đánh giá.
-- **Output & Nơi nhận Output:** Click mã buổi đặt điều hướng sang `TutoringController.Sessions(maDatLich: r.MaDatLich)`.
-
----
-
-## 14. `DONET_Academy.Web\Areas\Admin\Views\Moderation\Index.cshtml` (428 dòng)
-
-- **`@model` & Nguồn truyền dữ liệu:**
-  - `@model DONET_Academy.Web.Areas.Admin.Controllers.AdminModerationVm` (gồm `Cancellations`, `ActivePolicy`, `PolicyHistory`, `Reports`, `ActiveTab`, `CancelStatus`, `ReportStatus`).
-  - **Controller/Action truyền xuống:** `Areas/Admin/Controllers/ModerationController.Index(string? cancelStatus, string? reportStatus, string tab = "cancellations")`.
-
-### 14.1. Khối Razor Local Helpers (`CancelFilterHref`, `ReportFilterHref`), Badge đếm & Tab điều hướng (`Moderation/Index.cshtml`, dòng 1–85)
-- **Nhiệm vụ:** Tính số lượng chờ duyệt hủy (`ChoDuyet`) và báo cáo chờ xử lý (`ChoXuLy`), tạo local helper xây URL giữ chéo trạng thái lọc giữa 2 tab, định nghĩa CSS `.moderation-tabs` và render 2 tab chính.
-- **Input & Nguồn cấp Input:** `Model.Cancellations`, `Model.Reports`, `Model.ActivePolicy`, `Model.CancelStatus`, `Model.ReportStatus`, `Model.ActiveTab`.
-- **Cách xử lý:**
-  - `pendingCancels = Model.Cancellations.Count(x => x.TrangThai == "ChoDuyet")`, `pendingReports = Model.Reports.Count(x => x.TrangThai == "ChoXuLy")`.
-  - `policyPctStr = Math.Round(Model.ActivePolicy.TiLeHoanTien * 100, 1).ToString("0.##", CultureInfo.InvariantCulture)`.
-  - `CancelFilterHref(status)` và `ReportFilterHref(status)` giữ nguyên filter của tab còn lại qua query string.
-- **Output & Nơi nhận Output:** Điều hướng lọc theo trạng thái và chuyển đổi tab `#pane-cancellations` ↔ `#pane-reports`.
-
-### 14.2. Tab 1 (Cột trái): Danh sách & Duyệt Yêu Cầu Hủy Buổi Học (`Moderation/Index.cshtml`, dòng 89–197)
-- **Nhiệm vụ:** Lọc yêu cầu hủy theo trạng thái (`Tất cả`, `ChoDuyet`, `DaDuyet`, `TuChoi`) và cho phép Admin phê duyệt (kèm hoàn tiền theo chính sách) hoặc từ chối.
-- **Input & Nguồn cấp Input:** `Model.Cancellations` (`List<CancellationDto>`), `Model.CancelStatus`, `Model.ReportStatus`.
-- **Cách xử lý:**
-  - Nếu `Model.Cancellations.Count == 0`: render `_EmptyState`.
-  - Với mỗi yêu cầu `c`: hiển thị nhãn `Đúng hạn hoàn tiền` / `Hủy sát giờ (quá hạn)`, chính sách snapshot áp dụng (`TenChinhSachHuy`, `SoGioTruocBuoiHoc`, `TiLeHoanChinhSach`), học phí, số tiền dự kiến hoàn (`SoTienDuocHoan`) và cờ `Đã tạo chứng từ hoàn tiền` (`c.DaHoanTien`).
-  - Nhãn nút duyệt `approveButtonLabel`: nếu `SoTienDuocHoan > 0` → `"Duyệt & Hoàn {SoTienDuocHoan:N0}đ"`, ngược lại phân biệt đúng hạn/muộn `(Hoàn 0đ)`.
-  - Nếu `c.TrangThai == "ChoDuyet"`: render 2 form `POST /Admin/Moderation/ReviewCancellation` (`data-donet-submit-once="true"`):
-    + Form Duyệt: `approve="true"`.
-    + Form Từ chối: `approve="false"`, `ghiChu="Chưa đủ căn cứ chấp thuận hủy."`.
-  - Nếu `c.MaPhienHoc.HasValue`: render link `Xem phòng học` (`/Classroom/Room/@c.MaPhienHoc.Value`).
-- **Output & Nơi nhận Output:** Submit POST tới `ModerationController.ReviewCancellation(int id, bool approve, string? ghiChu, string? cancelStatus, string? reportStatus)`.
-
-### 14.3. Tab 1 (Cột phải): Cấu hình Chính sách hủy & Lịch sử phiên bản (`Moderation/Index.cshtml`, dòng 200–305)
-- **Nhiệm vụ:** Cho phép Admin ban hành phiên bản Chính sách hủy mới (theo tỷ lệ %) và xem lịch sử các phiên bản chính sách đã ban hành.
-- **Input & Nguồn cấp Input:** `Model.ActivePolicy`, `policyPctStr`, `Model.PolicyHistory`, `Model.CancelStatus`, `Model.ReportStatus`.
-- **Cách xử lý:**
-  - Form `POST /Admin/Moderation/UpdatePolicy` (`data-donet-submit-once="true"`), gửi `isPercent="true"`, giữ `cancelStatus` & `reportStatus`, cho nhập `tenChinhSach` (`maxlength="100"`, `required`), `soGioTruocBuoiHoc` (`min="1"`, `max="720"`, `required`), `#tiLeHoanTienInput` (`name="tiLeHoanTien"`, `min="0"`, `max="100"`, `step="any"`, `required`), `moTa` (`maxlength="250"`).
-  - Hiển thị 4 nút gợi ý nhanh `[data-rate-preset]` (`100%`, `70%`, `50%`, `0%`).
-  - Card bên dưới lặp `Model.PolicyHistory` hiển thị mã, tên, mô tả, số giờ báo trước / tỷ lệ hoàn, thời điểm `HieuLucTu` và trạng thái (`Đang áp dụng` / `Đã thay thế`).
-- **Output & Nơi nhận Output:** Submit POST tới `ModerationController.UpdatePolicy(...)` (controller tự validate 1..720 giờ, 0..100% và quy đổi tỷ lệ về `0.0..1.0`).
-
-### 14.4. Tab 2: Danh sách & Xử lý Báo Cáo Vi Phạm Cộng Đồng (`#pane-reports`, dòng 310–410)
-- **Nhiệm vụ:** Lọc báo cáo theo trạng thái (`Tất cả`, `ChoXuLy`, `DaXuLy`, `TuChoi`) và xử lý báo cáo bài đăng / bình luận / người dùng.
-- **Input & Nguồn cấp Input:** `Model.Reports` (`List<ReportDto>`), `Model.CancelStatus`, `Model.ReportStatus`.
-- **Cách xử lý:**
-  - Nếu `Model.Reports.Count == 0`: render `_EmptyState`.
-  - Với mỗi báo cáo `r`:
-    + Xác định `isUserReport = string.Equals(r.LoaiDoiTuong, "NguoiDung", StringComparison.OrdinalIgnoreCase)`.
-    + Hiển thị đối tượng qua `DisplayFormatHelper.TargetTypeText(r.LoaiDoiTuong)`, trích dẫn nội dung, người báo cáo & lý do.
-    + Nếu `r.TrangThai == "ChoXuLy"`: render 2 form `POST /Admin/Moderation/ResolveReport` (`data-donet-submit-once="true"`):
-      * Form xử lý vi phạm (`hideContent="true"`): nếu `isUserReport == true` thì nút là `Khóa tài khoản` kèm `onclick="return confirm('Khóa tài khoản vi phạm này? Nếu là giáo viên, các lịch học sắp tới sẽ được hủy và hoàn 100% học phí cho học sinh.');"` và `ghiChuXuLy` khóa tài khoản; ngược lại nút là `Ẩn nội dung`.
-      * Form bỏ qua (`hideContent="false"`): nút `Bỏ qua` với `ghiChuXuLy="Không phát hiện vi phạm."`.
-    + Nếu đã xử lý: hiển thị `r.GhiChuXuLy ?? "Đã hoàn tất"`.
-- **Output & Nơi nhận Output:** Submit POST tới `ModerationController.ResolveReport(int id, bool hideContent, string? ghiChuXuLy, string? loaiDoiTuong, string? cancelStatus, string? reportStatus)`.
-
-### 14.5. Section Scripts & Preset tỷ lệ hoàn tiền (`Moderation/Index.cshtml`, dòng 414–428)
-- **Nhiệm vụ:** Nạp `~/js/modules/tv4-tutoring.js` (kích hoạt `initDoubleSubmitGuards` cho các form có `data-donet-submit-once="true"`) và chạy script inline gán nhanh giá trị phần trăm hoàn tiền.
-- **Input & Nguồn cấp Input:** Click vào các nút `[data-rate-preset]`, phần tử `#tiLeHoanTienInput`.
-- **Cách xử lý:** Script inline lắng nghe sự kiện `click` trên `document.querySelectorAll('[data-rate-preset]')`, gán `rateInput.value = btn.getAttribute('data-rate-preset') || '100'` và gọi `rateInput.focus()`.
-- **Output & Nơi nhận Output:** Cập nhật trực tiếp giá trị input `#tiLeHoanTienInput` trên DOM trước khi Admin nhấn lưu phiên bản chính sách mới.
+- **Cập nhật đếm tồn đọng & Bảng báo cáo:**
+  - Sử dụng trực tiếp **`Model.PendingCancelCount`** và **`Model.PendingReportCount`** do `Admin/ModerationController.Index` tính từ server (thay vì đếm trên danh sách đã lọc ở view), giúp badge số lượng chờ duyệt trên 2 tab luôn chính xác kể cả khi Admin đang chọn filter `Đã duyệt` / `Từ chối`.
+  - Bảng Báo cáo vi phạm bổ sung thêm cột **`THỜI GIAN TẠO`** hiển thị `DisplayFormatHelper.FormatVnDateTime(r.NgayTao)`.
 
 
 ---
@@ -4422,7 +3891,7 @@ Toàn bộ tầng Frontend của DONET Academy vận hành theo mô hình **Fron
 
 ## 2. PHÂN TÍCH CHI TIẾT `DONET_Academy.Web\wwwroot\js\modules\tv4-tutoring.js`
 
-Tổng số dòng: **848 dòng**. Toàn bộ module được bọc trong IIFE `(function () { ... })()` (dòng 5–848) để tránh ô nhiễm global scope, ngoại trừ cờ điều phối toàn cục `window.__donetBypassLeaveGuard`.
+Tổng số dòng: **901 dòng**. Toàn bộ module được bọc trong IIFE `(function () { ... })()` (dòng 5–901) để tránh ô nhiễm global scope, ngoại trừ cờ điều phối toàn cục `window.__donetBypassLeaveGuard`.
 
 ### 2.1. `initDoubleSubmitGuards()` (dòng 6–39)
 - **Nhiệm vụ chính:** Chống người dùng bấm gửi nhiều lần (double-submit) trên các form TV4 có gắn thuộc tính `data-donet-submit-once="true"`, đồng thời khôi phục trạng thái nút submit khi trình duyệt phục hồi trang từ bfcache (`pageshow`).
@@ -4540,106 +4009,41 @@ Tổng số dòng: **848 dòng**. Toàn bộ module được bọc trong IIFE `(
   2. **`setBypassed()` (dòng 205–207):** Đặt `window.__donetBypassLeaveGuard = true`.
   3. **`getToken()` (dòng 209–214):** Tìm AntiForgeryToken theo thứ tự ưu tiên selector: `#studentLeaveForm`, `#teacherLeaveForm`, `#classroomAutoLeaveForm`, `form[data-bypass-leave-guard="true"]`, hoặc bất kỳ `input[name="__RequestVerificationToken"]` đầu tiên trong DOM.
   4. **`buildBeaconFormData()` (dòng 216–222):** Tạo `FormData` chứa `__RequestVerificationToken` và `id` (`sessionId`).
-  5. **`sendKeepAlive()` (dòng 224–232) & Timer (dòng 234–237):**
-     - Nếu thiếu `keepAliveUrl` hoặc `isBypassed()` thì bỏ qua.
-     - Gửi `fetch(keepAliveUrl, { method: 'POST', body: buildBeaconFormData(), keepalive: true, credentials: 'same-origin' })` tới `ClassroomController.KeepAlive(id)` (`POST /Classroom/KeepAlive/{id}`).
-     - Gọi ngay lần đầu khi vào phòng (dòng 234) và lặp lại mỗi **45.000 ms (45 giây)** qua `window.setInterval(sendKeepAlive, 45000)` (dòng 236).
-  6. **`window.addEventListener('pageshow', ...)` (dòng 239–245):** Nếu `event.persisted === true` (quay lại từ bfcache), reset `window.__donetBypassLeaveGuard = false`, `leaveRequestInFlight = false` và gọi ngay `sendKeepAlive()`.
-  7. **`sendLeaveFetch(mode)` (dòng 247–261):**
-     - Tạo URL `leaveBeaconUrl + ('?' hoặc '&') + 'mode=' + encodeURIComponent(mode || 'explicit')`.
-     - Chạy `Promise.race` giữa `fetch(targetUrl, { method: 'POST', body: buildBeaconFormData(), keepalive: true, credentials: 'same-origin' })` tới `ClassroomController.LeaveBeacon` (`POST /Classroom/LeaveBeacon/{id}?mode=explicit`) và timeout `500ms` để tránh treo điều hướng nếu mạng chậm.
-  8. **`form[data-bypass-leave-guard="true"]` submit listener (dòng 263–267):** Gọi `setBypassed()` để các form như `/Account/Logout` (`_Layout.cshtml` dòng 260), `#studentLeaveForm`, `#studentRejoinForm`, `#teacherLeaveForm`, `#teacherRejoinForm`, `#teacherCompleteForm`, `#cancelTeacherRoomForm` không bị Leave Guard gửi thêm beacon `unload`.
-  9. **`document.addEventListener('click', ...)` (dòng 269–307):**
-     - Bỏ qua nếu `isBypassed()`, `e.defaultPrevented`, không phải chuột trái (`e.button !== 0`) hoặc giữ phím bổ trợ (`ctrlKey/metaKey/shiftKey/altKey`).
-     - Tìm `anchor = e.target.closest('a')`; bỏ qua link rỗng, `#`, `javascript:`, `target="_blank"` (ví dụ link mở Jitsi tab mới), hoặc `data-bs-toggle`.
-     - Parse URL; nếu cùng origin, cùng pathname và cùng search (chỉ đổi hash hoặc tải lại chính nó không hash thì đặt `setBypassed()` và cho qua).
-     - Với mọi link rời sang trang khác: `e.preventDefault()`, chống lặp bằng `leaveRequestInFlight`, gọi `setBypassed()`, gọi `sendLeaveFetch('explicit')` rồi trong `.finally(...)` mới chuyển `window.location.href = anchor.href`.
-  10. **`document.addEventListener('submit', ...)` (dòng 309–327):**
-      - Bỏ qua nếu không phải `<form>`, hoặc form có `data-bypass-leave-guard` (đặt `setBypassed()`), hoặc đã bypass, hoặc `target="_blank"`.
-      - Chặn submit mặc định (`e.preventDefault()`), gọi `sendLeaveFetch('explicit')`, rồi trong `.finally(...)` gọi `HTMLFormElement.prototype.submit.call(form)`.
-  11. **`window.addEventListener('pagehide', ...)` (dòng 329–337):**
-      - Nếu chưa bypass (`!isBypassed()`), đặt `setBypassed()` và gọi `navigator.sendBeacon(leaveBeaconUrl + '?mode=unload', buildBeaconFormData())` tới `POST /Classroom/LeaveBeacon/{id}?mode=unload`.
+  5. **`sendKeepAlive()` (dòng 224–237):**
+     - Nếu thiếu `keepAliveUrl` hoặc `isBypassed()` thì bỏ qua; ngược lại gửi `POST /Classroom/KeepAlive/{id}` tới `ClassroomController.KeepAlive`.
+     - Gọi ngay lần đầu khi vào phòng, gọi lại một nhịp **dự phòng sau `2500ms` (2.5 giây)** nếu `!window.__donetBypassLeaveGuard` (chống đua beacon `unload` cũ khi mở phòng / F5), và lặp định kỳ mỗi **45.000 ms (45 giây)**.
+  6. **`window.addEventListener('pageshow', ...)`:** Nếu `event.persisted === true` (quay lại từ bfcache), reset cờ bypass/inFlight và gọi ngay `sendKeepAlive()`.
+  7. **`sendLeaveFetch(mode)`:** Chạy `Promise.race` gửi `POST /Classroom/LeaveBeacon/{id}?mode=...` kèm timeout `500ms`.
+  8. **`form[data-bypass-leave-guard="true"]` submit listener:** Bật `setBypassed()` cho form Logout / Tạm rời phòng / Kết thúc / Hủy buổi.
+  9. **`document.addEventListener('click', ...)`:** Chặn click link rời trang để bắn `sendLeaveFetch('explicit')` trước khi chuyển trang.
+  10. **`document.addEventListener('submit', ...)`:** Kiểm tra sớm `if (e.defaultPrevented) return;` trước khi xử lý, rồi bắn `sendLeaveFetch('explicit')` cho form ngoài phòng học không có `data-bypass-leave-guard`.
+  11. **`window.addEventListener('pagehide', ...)`:** Gửi `navigator.sendBeacon` (`mode=unload`) nếu `!isBypassed()`.
 - **Output & Nơi nhận Output:**
   - `POST /Classroom/KeepAlive/{id}` $\to$ `ClassroomController.KeepAlive` $\to$ `POST api/tutoring/sessions/{id}/keep-alive` (`TutoringService.KeepAliveSessionAsync`).
   - `POST /Classroom/LeaveBeacon/{id}?mode=explicit|unload` $\to$ `ClassroomController.LeaveBeacon` $\to$ `POST api/tutoring/sessions/{id}/leave?mode=...` (`TutoringService.LeaveSessionAsync`).
 
 ---
 
-### 2.8. `initClassroomRealtimeSync()` (dòng 340–660)
-- **Nhiệm vụ chính:** Đồng bộ trạng thái phòng học 1-1 theo thời gian thực cho cả 3 vai trò (`student`, `teacher`, `admin`), tự động mở phòng khi tới khung giờ `-15 phút`, cập nhật badge điểm danh, hiển thị banner & đồng hồ đếm ngược khi đối tác tạm rời phòng (30 phút đối với GV, 15 phút đối với HS) hoặc tạm mất kết nối, và tự reload trang khi chuyển pha trạng thái.
-- **Input & Nguồn cung cấp Input:**
-  - Container `[data-classroom-room="true"]` trong `StudentRoom.cshtml` (dòng 33–43), `TeacherRoom.cshtml` (dòng 42–52), `AdminRoom.cshtml` (dòng 28–32):
-    - `data-session-id`, `data-room-role` (`'student'|'teacher'|'admin'`), `data-status-url` (`/Classroom/Status/{id}`), `data-self-left`, `data-is-completed`, `data-before-open`, `data-open-join-utc`.
-  - Dữ liệu SSR ban đầu trong `#partnerLiveStatusBanner` (`data-partner-left`, `data-partner-leave-utc`).
-  - Dữ liệu JSON trả về từ `GET /Classroom/Status/{id}` (`ClassroomController.Status`, dòng 102–149).
-  - Custom Events: `donet:notification-refresh` (từ `_Layout.cshtml` SSE) và `donet:room-force-sync` (từ script đếm ngược của chính `StudentRoom.cshtml` / `TeacherRoom.cshtml`).
-- **Thoát sớm (dòng 351):** Nếu thiếu `sessionId`, thiếu `statusUrl`, hoặc `initialCompleted === true` (`data-is-completed="true"`) thì không chạy polling.
-- **Chi tiết các hàm con & luồng xử lý:**
-  1. **`navigateSelfRefresh()` (dòng 361–366):** Nếu chưa reloading thì đặt `reloading = true`, `window.__donetBypassLeaveGuard = true` (để không bắn beacon rời phòng khi tự refresh), và gọi `window.location.replace('/Classroom/Room/' + sessionId)`.
-  2. **Tự động mở phòng trước giờ học (`isBeforeOpen && openJoinIso`, dòng 368–395):**
-     - Dùng `window.sessionStorage` key `'donet:open-reload:' + sessionId` đếm số lần reload tự động (tối đa `attempts < 2` để tránh vòng lặp vô hạn nếu đồng hồ client lệch với server).
-     - Tính `targetMs = Math.max(openMs + 2000, attempts > 0 ? Date.now() + 3000 : 0)`.
-     - Lập `setInterval` mỗi 1000ms: khi `Date.now() >= targetMs` thì dừng timer, tăng counter trong `sessionStorage` và gọi `navigateSelfRefresh()`.
-     - Khi đã vào khung mở phòng (`!isBeforeOpen`), xóa key `sessionStorage` (dòng 391–395).
-  3. **`applyBadgeState(el, isLeft, isDisconnected, joinedText)` (dòng 397–412):** Cập nhật `#teacherAttendanceBadge` và `#studentAttendanceBadge` theo 4 trạng thái: `Tạm rời phòng` (vàng), `Tạm mất kết nối` (vàng), `joinedText` (xanh lá nếu khác `'Chưa điểm danh'`), hoặc `Chưa điểm danh` (xám).
-  4. **`applyAdminLeaveBadge(el, isLeft, isDisconnected)` (dòng 414–426):** Cập nhật `#adminTeacherLeaveBadge` và `#adminStudentLeaveBadge` trên `AdminRoom.cshtml`: `Đang tạm rời phòng`, `Tạm mất kết nối`, hoặc `Bình thường`.
-  5. **`stopPartnerCountdown()` (dòng 428–433), `updatePartnerCountdownText()` (dòng 435–448), `startPartnerCountdown()` (dòng 450–459):**
-     - Tính `diffSec = Math.max(0, Math.floor((partnerDeadlineMs - Date.now()) / 1000))`, định dạng `MM:SS` và gán vào `partnerDetailEl.textContent = partnerMsgPrefix + ' Thời gian còn lại: ' + mins + ':' + secs`.
-     - Khi `diffSec <= 0`: dừng timer, và nếu chưa gửi sync mốc 0 (`!partnerZeroSyncSent`), đặt cờ `partnerZeroSyncSent = true` và gọi `window.setTimeout(syncStatus, 1000)` để đồng bộ trạng thái đóng ca tự động từ server.
-  6. **`initPartnerBannerFromSsr()` (dòng 461–478):**
-     - Bỏ qua nếu `role === 'admin'`.
-     - Đọc `#partnerLiveStatusBanner` (`data-partner-left`, `data-partner-leave-utc`). Nếu đối tác đang tạm rời phòng ngay từ SSR, tính `partnerDeadlineMs = parsedLeft + limitMins * 60 * 1000` (`limitMins = 30` cho `student` chờ GV; `15` cho `teacher` chờ HS) và gọi `startPartnerCountdown()`.
-  7. **`renderPartnerBanner(data)` (dòng 480–544):**
-     - Đọc `giaoVienDaRoiPhong` / `hocSinhDaRoiPhong`, `giaoVienTamMatKetNoi` / `hocSinhTamMatKetNoi`, `thoiGianRoiPhongGiaoVien` / `thoiGianRoiPhongHocSinh` tùy theo `role`.
-     - Xóa sạch node con cũ của `#partnerLiveStatusBanner` (`while (banner.firstChild) banner.removeChild(banner.firstChild)`).
-     - Nếu đối tác không rời phòng và không mất kết nối: ẩn banner (`d-none`), dừng countdown, reset trạng thái.
-     - Nếu `partnerLeft`: hiển thị tiêu đề tương ứng, tính lại `partnerDeadlineMs`, reset `partnerZeroSyncSent = false` nếu deadline đổi, tạo DOM `div` an toàn bằng `createElement` + `textContent` và chạy `startPartnerCountdown()`.
-     - Nếu chỉ `partnerDisconnected`: dừng countdown, hiển thị thông báo tạm mất kết nối và đang chờ mở lại phòng.
-  8. **`async syncStatus()` (dòng 546–653):**
-     - Gọi `fetch(statusUrl, { cache: 'no-store', credentials: 'same-origin', headers: { 'Accept': 'application/json' } })` tới `ClassroomController.Status`.
-     - Nếu HTTP `401` hoặc `res.redirected` về `/Account/Login`: dừng `statusPollTimer` và countdown, đặt `reloading = true`, bật `window.__donetBypassLeaveGuard = true`, gọi `window.showToast(...)` (nếu có), sau 1200ms chuyển hướng về `/Admin/Account/Login` (nếu admin) hoặc `/Account/Login`.
-     - Nếu HTTP `400`, `404`, `409`: nếu không phải `admin`, gọi `navigateSelfRefresh()`.
-     - Kiểm tra `res.ok`, `content-type` là `application/json`, `data && data.ok`.
-     - **Kiểm tra chuyển pha trạng thái (dòng 588–591):** Nếu `role !== 'admin'` và (`Boolean(data.daHoanThanhNghiemThu) !== initialCompleted || selfLeftNow !== initialSelfLeft`) $\to$ gọi `navigateSelfRefresh()` để server render lại toàn bộ view (ví dụ chuyển sang màn hình Tạm rời phòng hoặc Đã hoàn thành).
-     - Cập nhật `#teacherAttendanceBadge`, `#studentAttendanceBadge`, `#sessionHeaderStatusBadge` (nếu `admin` thì ưu tiên hiển thị trạng thái tạm rời của GV/HS).
-     - Nếu `role === 'admin'` (dòng 625–649): cập nhật `#adminTeacherLeaveBadge`, `#adminStudentLeaveBadge`, `#adminBookingStatusText`, `#adminCompletedText`; nếu `data.daHoanThanhNghiemThu` thì dừng `statusPollTimer`.
-     - Nếu không phải `admin`: gọi `renderPartnerBanner(data)`.
-  9. **Kích hoạt & lắng nghe sự kiện (dòng 655–659):**
-     - Gọi `initPartnerBannerFromSsr()`.
-     - `window.addEventListener('donet:notification-refresh', syncStatus)`
-     - `window.addEventListener('donet:room-force-sync', syncStatus)`
-     - `statusPollTimer = window.setInterval(syncStatus, 4000)` (poll mỗi 4 giây) và `window.setTimeout(syncStatus, 800)` (sync sớm sau khi vào phòng 0.8 giây).
-- **Output & Nơi nhận Output:**
-  - `GET /Classroom/Status/{id}` $\to$ `ClassroomController.Status` $\to$ `GET api/tutoring/sessions/{id}`.
-  - Cập nhật trực tiếp các badge, text, banner cảnh báo & bộ đếm ngược trên DOM phòng học, hoặc điều hướng `window.location.replace('/Classroom/Room/' + sessionId)` / trang Login.
+### 2.8. `initClassroomRealtimeSync()`
+- **Nhiệm vụ chính:** Đồng bộ trạng thái phòng học 1-1 theo thời gian thực cho cả 3 vai trò (`student`, `teacher`, `admin`), tự động mở phòng khi tới khung giờ `-15 phút`, cập nhật badge điểm danh, banner đối tác (`15p`/`30p`), đồng bộ trạng thái yêu cầu hủy (`hasCancel`/`cancelStatus`), cập nhật toàn bộ thông số màn hình `AdminRoom`, và tự dừng polling ở các trạng thái terminal.
+- **Input & Nguồn cung cấp Input:** Container `[data-classroom-room="true"]` mang `data-session-id`, `data-room-role`, `data-status-url`, `data-self-left`, `data-is-completed`, **`data-is-terminal`**, **`data-has-cancel`**, **`data-cancel-status`**, `data-before-open`, `data-open-join-utc`.
+- **Thoát sớm:** Dừng khởi tạo nếu thiếu `sessionId`/`statusUrl`, hoặc `initialCompleted === true`, hoặc **`role === 'admin' && initialTerminal === true`** (`daHoanThanhNghiemThu || TrangThai == 'VangMat' || TrangThaiDatLich == 'DaHuy'`).
+- **Chi tiết hàm con & luồng `syncStatus()`:**
+  1. **`stopAllTimers()`:** Dọn sạch `statusPollTimer` và gọi `stopPartnerCountdown()`. Được gọi ngay trong `navigateSelfRefresh()`, khi nhận HTTP `401`, `403`, hoặc khi `role === 'admin'` nhận `400`/`404`/`409`.
+  2. **`navigateSelfRefresh()`:** Gọi `stopAllTimers()`, bật `window.__donetBypassLeaveGuard = true` và `window.location.replace('/Classroom/Room/' + sessionId)`.
+  3. **Tự động dừng polling khi terminal (`isTerminalNow`):** Khi `Boolean(data.daHoanThanhNghiemThu) || data.trangThai === 'VangMat' || data.trangThaiDatLich === 'DaHuy'`, dừng `statusPollTimer`.
+  4. **Kiểm tra chuyển pha cho `student` & `teacher`:** Reload ngay khi đổi `daHoanThanhNghiemThu`, `selfLeftNow`, **`Boolean(data.daCoYeuCauHuy) !== initialHasCancel`**, hoặc **`(data.trangThaiYeuCauHuy || '') !== initialCancelStatus`**.
+  5. **Nhánh `role === 'admin'`:** Ngoài 4 phần tử cũ (`#adminTeacherLeaveBadge`, `#adminStudentLeaveBadge`, `#adminBookingStatusText`, `#adminCompletedText`), JS cập nhật thêm realtime 5 phần tử mới trên `AdminRoom.cshtml`: **`#adminActualStart`**, **`#adminActualEnd`**, **`#adminSessionNotes`** (fallback `'Chưa có ghi chú buổi học.'`), **`#adminTeacherLeaveTime`** (`d-none` nếu rỗng), **`#adminStudentLeaveTime`** (`d-none` nếu rỗng).
 
 ---
 
-### 2.9. `initScheduleSlotTimeSync()` (dòng 662–835)
-- **Nhiệm vụ chính:** Tự động đồng bộ thời gian kết thúc theo thời lượng khi giáo viên thay đổi thời gian bắt đầu trong modal Mở ca (`#addSlotModal`) và Sửa ca (`#editSlotModal`), đồng thời hiển thị chuỗi preview khung giờ chuẩn 24h tiếng Việt (Sáng/Chiều/Tối) và tự điền giờ mặc định theo múi giờ Việt Nam (UTC+7).
-- **Các hàm helper nội bộ (dòng 663–730):**
-  - `pad2(num)` (dòng 663–665): đệm `'0'` cho đủ 2 chữ số.
-  - `parseLocalDateTime(value)` (dòng 667–679): parse chuỗi `YYYY-MM-DDTHH:mm(:ss)?` từ `<input type="datetime-local">` thành đối tượng `Date` local.
-  - `formatIsoLocal(dt)` (dòng 681–689): format `Date` thành `YYYY-MM-DDTHH:mm` để gán lại vào `<input type="datetime-local">`.
-  - `getDayPeriod(dt)` (dòng 691–696): `< 12` $\to$ `'Sáng'`, `< 18` $\to$ `'Chiều'`, ngược lại `'Tối'`.
-  - `formatVn24h(dt)` (dòng 698–707): format `dd/MM/yyyy · {Buổi} HH:mm`.
-  - `formatSessionRangePreview(startDt, endDt)` (dòng 709–730): nếu cùng ngày thì gộp gọn ngày (`dd/MM/yyyy · Sáng 09:00 – 10:30` hoặc `Sáng 11:00 – Chiều 12:30`), nếu khác ngày thì ghép `formatVn24h(startDt) – formatVn24h(endDt)`.
-- **Vòng lặp khởi tạo cho `['addSlotModal', 'editSlotModal']` (dòng 732–834):**
-  - **Input & Nguồn:** `#addSlotModal` (`Schedule/Index.cshtml` dòng 113–158) và `#editSlotModal` (dòng 161–203), các input `thoiGianBatDau`, `thoiGianKetThuc`, phần tử `[data-slot-sync-preview]` hoặc `[data-schedule-preview]` (tự tạo `div.form-text` nếu chưa có). Hằng số `DEFAULT_DURATION_MS = 90 * 60 * 1000` (90 phút).
-  - **Các hàm xử lý bên trong từng modal:**
-    - `updateDurationFromInputs()` (dòng 754–762): cập nhật `durationMs = endDt - startDt` nếu hợp lệ; riêng `#addSlotModal` fallback về 90 phút nếu không hợp lệ.
-    - `updatePreview()` (dòng 764–773): ghi `'Khung giờ: ' + formatSessionRangePreview(startDt, endDt)` vào `previewEl`.
-    - `syncEndTimeFromStart(force)` (dòng 775–790): khi `startInput` đổi giá trị (hoặc `force = true`), tính `endDt = startDt + effectiveDuration`, gán `endInput.value = formatIsoLocal(endDt)` và gọi `updatePreview()`.
-  - **Event listeners:**
-    - `input` và `change` trên `startInput` (dòng 792–795): gọi `syncEndTimeFromStart(false)`.
-    - `input` và `change` trên `endInput` (dòng 796–799): gọi `updateDurationFromInputs()` và `updatePreview()`.
-    - `show.bs.modal` trên `#addSlotModal` (dòng 802–817): đặt `durationMs = 90 phút`; nếu `startInput` có `data-auto-default-start="true"`, tính giờ hiện tại theo múi giờ Việt Nam `vnOffsetMs = (420 + new Date().getTimezoneOffset()) * 60 * 1000`, cộng thêm 30 phút (`freshStart`), làm tròn giây/ms về 0, gán `freshEnd = freshStart + 90 phút`, cập nhật 2 input và gọi `updatePreview()`. Ngược lại gọi `syncEndTimeFromStart(true)`.
-    - `show.bs.modal` trên `#editSlotModal` (dòng 818–831): đọc `data-start-iso` và `data-end-iso` từ nút bấm `event.relatedTarget` (phòng trường hợp listener này chạy trước/sau `initEditSlotModal`), cập nhật `lastStartValue`, gọi `updateDurationFromInputs()` và `updatePreview()`.
-- **Output & Nơi nhận Output:** Cập nhật trực tiếp giá trị `<input name="thoiGianBatDau">`, `<input name="thoiGianKetThuc">` và nhãn preview trên DOM; khi giáo viên submit form sẽ gửi tới `POST /Teacher/Schedule/Create` hoặc `POST /Teacher/Schedule/Update`.
+### 2.9. `initScheduleSlotTimeSync()`
+- **Nhiệm vụ chính:** Tự đồng bộ thời gian kết thúc theo thời lượng khi đổi giờ bắt đầu trong `#addSlotModal` / `#editSlotModal` và hiển thị preview tiếng Việt 24h.
+- **Cải tiến an toàn `parseLocalDateTime`:** Bổ sung chặn `if (year < 1000) return null;` để tránh sinh mốc thời gian sai khi người dùng đang gõ dở năm trên input `datetime-local`.
 
 ---
 
-### 2.10. Điểm khởi chạy `DOMContentLoaded` của `tv4-tutoring.js` (dòng 837–847)
+### 2.10. Điểm khởi chạy `DOMContentLoaded` của `tv4-tutoring.js` (cuối file)
 - Khi cây DOM tải xong, lần lượt gọi tất cả 9 hàm khởi tạo theo thứ tự:
   `initDoubleSubmitGuards()`, `initCancelModal()`, `initReviewModal()`, `initEditSlotModal()`, `initCompleteSessionModal()`, `initTeacherCancelModal()`, `initActiveClassroomLeaveGuard()`, `initClassroomRealtimeSync()`, `initScheduleSlotTimeSync()`.
 
@@ -4707,7 +4111,7 @@ Tổng số dòng: **134 dòng**. Bọc trong IIFE `(function () { ... })()` (d�
 
 ## 4. PHÂN TÍCH CHI TIẾT `DONET_Academy.Web\wwwroot\js\site.js` & CÁC SCRIPT HỆ THỐNG BỔ TRỢ
 
-Tổng số dòng của `site.js`: **340 dòng**. Toàn bộ file được bao bọc trong `document.addEventListener('DOMContentLoaded', function () { ... })` (dòng 6–340). Tệp này được nạp trên **tất cả các trang** của hệ thống thông qua `_Layout.cshtml` và `_AdminLayout.cshtml`.
+Tổng số dòng của `site.js`: **351 dòng**. Toàn bộ file được bao bọc trong `document.addEventListener('DOMContentLoaded', function () { ... })`. Tệp này được nạp trên **tất cả các trang** của hệ thống thông qua `_Layout.cshtml` (447 dòng) và `_AdminLayout.cshtml` (297 dòng). Các thao tác đọc/ghi `sessionStorage` (`mascot_interacted`, `mascot_user_logged`) trong khối Mascot (`site.js`) đều được bọc `try/catch` an toàn khi trình duyệt chặn storage.
 
 ### Bảng phân loại phạm vi dùng chung trong `site.js`
 | Hàm / Khối xử lý | Dòng | Phạm vi sử dụng |
@@ -4783,10 +4187,7 @@ Lưu ý kiến trúc: Các cơ chế **Notification SSE**, **Refresh Wallet**, *
    - `async function refreshTv1Count()` (dòng 315–328): `fetch('/Account/NotificationCount', { cache: 'no-store' })` $\to$ cập nhật `#tv1Unread` và toggle class `d-none`.
    - `async function refreshDonetWallet()` (dòng 329–341): `fetch('/Account/WalletBalance', { cache: 'no-store' })` $\to$ nếu `d.ok && typeof d.soDuKhaDung === 'number'` thì cập nhật `#donetNavWallet.textContent = 'Ví: ' + Math.round(d.soDuKhaDung).toLocaleString('vi-VN') + ' đ'`. (Giúp số dư ví trên Navbar tự cập nhật ngay khi đặt lịch, hủy hoàn tiền hoặc quyết toán buổi học!).
    - Polling dự phòng: `setInterval(refreshTv1Count, 30000)` (dòng 344).
-   - **SSE Stream (dòng 345–353):** Mở `new EventSource('/Account/NotificationStream')` tới `NotificationStreamController.Get()`. Mỗi khi có message từ SSE (`stream.onmessage`):
-     - Gọi `refreshTv1Count()`
-     - Gọi `refreshDonetWallet()`
-     - Phát sự kiện toàn cục `window.dispatchEvent(new CustomEvent('donet:notification-refresh'))` — sự kiện này được `tv4-tutoring.js` dòng 656 lắng nghe để kích hoạt ngay `syncStatus()` trong phòng học 1-1!
+   - **SSE Stream (`_Layout.cshtml`, dòng 393–403):** Mở `new EventSource('/Account/NotificationStream')` tới `NotificationStreamController.Get()`. Chỉ khi nhận `e?.data === 'refresh'` mới kích hoạt `refreshTv1Count()`, `refreshDonetWallet()`, và phát sự kiện toàn cục `window.dispatchEvent(new CustomEvent('donet:notification-refresh'))` — sự kiện này được `tv4-tutoring.js` lắng nghe để kích hoạt ngay `syncStatus()` trong phòng học 1-1!
    - Đóng kết nối SSE khi rời trang: `window.addEventListener('pagehide', () => stream.close(), { once: true })` (dòng 352).
 
 2. **Logout Bypass Leave Guard (`Views/Shared/_Layout.cshtml`, dòng 260–264):**
@@ -4855,21 +4256,17 @@ Tổng số dòng: **75 dòng**. Định nghĩa `window.DonetApi` theo mẫu IIF
 
 ---
 
-### 6.2. Điều hướng TV4 trong Layout Chung & Admin Layout
+### 6.2. Điều hướng TV4 & Bảo vệ Layout Chung (`_Layout.cshtml` 447 dòng & `_AdminLayout.cshtml` 297 dòng)
 1. **Menu người dùng (`DONET_Academy.Web\Views\Shared\_Layout.cshtml`):**
-   - **Vai trò Học Sinh (`isStudent`, dòng 132–177):**
-     - `Gia Sư 1-1` $\to$ `/Student/Tutors` (dòng 142–145, active khi `currentController == "Tutors"`)
-     - `Cộng Đồng` $\to$ `/Student/Community` (dòng 150–153, active khi `currentController == "Community"`)
-   - **Vai trò Giáo Viên (`isTeacher`, dòng 178–207):**
-     - `Lịch Dạy` $\to$ `/Teacher/Schedule` (dòng 180–183, active khi `currentController == "Schedule"`)
-     - `Lớp 1-1` $\to$ `/Teacher/Classrooms` (dòng 184–187, active khi `currentController == "Classrooms"`)
-     - `Cộng Đồng` $\to$ `/Student/Community` (dòng 196–199, active khi `currentController == "Community"` — dùng chung route diện rộng cho cả HS/GV/Admin)
+   - Responsive breakpoint `@media (min-width: 1200px) and (max-width: 1399.98px)` co giãn gọn logo, font và kích thước mascot trên laptop vừa.
+   - Bổ sung kiểm tra `isAdminUser`: khi Admin truy cập trang public qua cổng người dùng sẽ hiển thị capsule `"Hồ Sơ"` / `"Quản Trị"` và nút `"Quay lại Quản Trị"`.
+   - Bong bóng thoại mascot kiểm tra `User.Identity?.IsAuthenticated == true` để ẩn ngay cho cả Admin lẫn người dùng thường đã đăng nhập; các mục active dropdown Học sinh (`Combinations`, `Assignments`, `Missions`) dùng `color: #B45309` tương phản cao.
+   - **Vai trò Học Sinh (`isStudent`):** `Gia Sư 1-1` $\to$ `/Student/Tutors`, `Cộng Đồng` $\to$ `/Student/Community`.
+   - **Vai trò Giáo Viên (`isTeacher`):** `Lịch Dạy` $\to$ `/Teacher/Schedule`, `Lớp 1-1` $\to$ `/Teacher/Classrooms`, `Cộng Đồng` $\to$ `/Student/Community`.
 2. **Menu Quản trị (`DONET_Academy.Web\Areas\Admin\Views\Shared\_AdminLayout.cshtml`):**
-   - **Dropdown `Gia sư 1-1` (`id="adminTutoringDropdown"`, dòng 114–146, active khi `currentController is "Tutoring" or "Moderation"`):**
-     - `Lịch rảnh & Đặt lịch` $\to$ `/Admin/Tutoring/Slots` (dòng 125–128)
-     - `Phiên học 1-1` $\to$ `/Admin/Tutoring/Sessions` (dòng 130–133)
-     - `Đánh giá buổi học` $\to$ `/Admin/Tutoring/Reviews` (dòng 135–138)
-     - `Kiểm duyệt & Hủy buổi` $\to$ `/Admin/Moderation` (dòng 141–144)
+   - Navbar gắn `navbar-dark` + `data-bs-theme="dark"` để chữ menu luôn rõ nét trên nền tối, các menu dropdown gắn `background-color: #FFFFFF` + `data-bs-theme="light"`, và có responsive breakpoint `1200px–1399.98px`.
+   - **Dropdown `Đào tạo` (TV2/TV3):** `Khối lớp & Môn học` (`/Admin/AcademicCatalog`), `Tổ hợp môn` (`/Admin/Combinations`), `Khóa học & Học viên` (`/Admin/Courses`), `Ngân hàng câu hỏi` (`/Admin/QuestionBank`), `Chứng chỉ & Đề thi` (`/Admin/Exams`).
+   - **Dropdown `Gia sư 1-1` (TV4):** `Lịch rảnh & Đặt lịch` (`/Admin/Tutoring/Slots`), `Phiên học 1-1` (`/Admin/Tutoring/Sessions`), `Đánh giá buổi học` (`/Admin/Tutoring/Reviews`), `Kiểm duyệt & Hủy buổi` (`/Admin/Moderation`).
 
 ---
 
@@ -4879,7 +4276,7 @@ Hợp đồng giao tiếp được định nghĩa tại `DONET_Academy.Core\Inte
 | Hàm TV5 (`IWalletService`) | Vị trí định nghĩa | Điểm TV4 gọi | Nghiệp vụ thực thi trong `WalletService` |
 |---|---|---|---|
 | `TamGiuTienDatLichAsync(int maHocSinh, int maDatLich, decimal soTien, CancellationToken ct = default)` | `IWalletService.cs` (dòng 39)<br>`WalletService.cs` (dòng 282–352) | `TutoringService.CreateBookingAsync` (`TutoringService.cs` dòng 709) | Khóa ví học sinh (`GetLock(wallet.MaViTien)`), kiểm tra chưa có `KhoanTamGiu` cho `maDatLich`, kiểm tra `SoDuKhaDung >= soTien`, trừ `SoDuKhaDung`, cộng `SoDuDongBang`, tạo bản ghi `KhoanTamGiu` (`DaGiaiPhong = false`) và bút toán `GiaoDichVi` loại `TamGiuDatLich`. Trả về `WalletOperationResult`. |
-| `HoanTienHuyLichAsync(int maYeuCauHuy, int maDatLich, decimal soTienHoan, CancellationToken ct = default, string? lyDoMoTa = null)` | `IWalletService.cs` (dòng 40)<br>`WalletService.cs` (dòng 354–593) | 1. `CancellationService.ReviewCancellationAsync` (`CancellationService.cs` dòng 448)<br>2. `TutoringService.AutoRefundAbsentSessionAsync` (`TutoringService.cs` dòng 2093)<br>3. `TutoringService.AutoRefundTeacherLeaveViolationAsync` (`TutoringService.cs` dòng 2275)<br>4. `CommunityService.ResolveReportAsync` khi khóa tài khoản GV (`CommunityService.cs` dòng 642) | - Nếu `soTienHoan == 0`: chuyển sang `QuyetToanBuoiHocAsync`.<br>- Nếu `soTienHoan == escrow.SoTien` (100%): khóa ví học sinh, giải phóng `KhoanTamGiu`, trừ `SoDuDongBang`, cộng `SoDuKhaDung`, ghi `GiaoDichVi` (`HoanTienHuyLich`) và `HoanTien`.<br>- Nếu `0 < soTienHoan < escrow.SoTien` (hoàn một phần, ví dụ 60% khi GV rời phòng quá 30 phút sau 50% thời lượng): khóa cả ví HS và ví GV theo thứ tự `MaViTien` tăng dần chống deadlock, hoàn `soTienHoan` về ví HS và tất toán phần còn lại (`escrow.SoTien - soTienHoan`) vào `PhanChiaDoanhThu` + cộng ví GV theo `ChinhSachHoaHong` (mặc định sàn 20%). |
+| `HoanTienHuyLichAsync(int maYeuCauHuy, int maDatLich, decimal soTienHoan, CancellationToken ct = default, string? lyDoMoTa = null)` | `IWalletService.cs` (dòng 40)<br>`WalletService.cs` (`FormatRefundDescription` L23–39, hàm chính L371+) | 1. `CancellationService.ReviewCancellationAsync`<br>2. `TutoringService.AutoRefundNoShowSessionInternalAsync`<br>3. `TutoringService.AutoRefundTeacherLeaveViolationInternalAsync`<br>4. `CommunityService.CancelAndRefundBookingForBanAsync` (qua `ResolveReportAsync`) | - Helper nội bộ **`FormatRefundDescription`** đảm bảo mọi mô tả giao dịch hoàn tiền luôn gắn đủ cả tag `[DatLich:#{maDatLich}]` lẫn `[YeuCauHuy:#{maYeuCauHuy}]` (ngay cả khi chuỗi truyền vào đã có sẵn `[DatLich:#...]`).<br>- Hoàn 0đ chuyển sang `QuyetToanBuoiHocAsync`; hoàn 100% giải phóng ký quỹ về ví HS; hoàn một phần (ví dụ 60%) khóa cả ví HS và ví GV tăng dần chống deadlock rồi chia phần còn lại cho GV + sàn. |
 | `QuyetToanBuoiHocAsync(int maDatLich, CancellationToken ct = default)` | `IWalletService.cs` (dòng 41)<br>`WalletService.cs` (dòng 595–717) | 1. `TutoringService.CompleteSessionInternalAsync` (`TutoringService.cs` dòng 1579 — cả khi GV/Admin kết thúc tay lẫn auto-complete)<br>2. `CancellationService.ReviewCancellationAsync` khi duyệt yêu cầu hủy hoàn 0đ (`CancellationService.cs` dòng 453)<br>3. `WalletService.HoanTienHuyLichAsync` khi `soTienHoan == 0` (dòng 373) | Khóa ví HS và ví GV theo thứ tự `MaViTien` tăng dần, giải phóng `KhoanTamGiu`, lấy `ChinhSachHoaHong` hiệu lực (mặc định `TiLeSanNhan = 0.20`), tính `tienSan` (làm tròn `MidpointRounding.AwayFromZero`) và `tienGiaoVien = escrow.SoTien - tienSan`, tạo `PhanChiaDoanhThu`, cộng `SoDuKhaDung` ví GV và ghi `GiaoDichVi` (`QuyetToanDoanhThu`). |
 
 ---
@@ -4903,25 +4300,26 @@ Luồng thông báo xuyên suốt từ Backend TV4 đến trình duyệt ngườ
 ### 6.5. TV4 gọi TV1: Kiểm tra điều kiện giảng dạy của giáo viên (`ITeacherEligibilityService`)
 - **Hợp đồng & Cài đặt phía TV1:**
   - `DONET_Academy.Core\Interfaces\ITeacherEligibilityService.cs` (dòng 7–10): `Task<bool> CanTeachAsync(int maHoSoGiaoVien, int maMonHoc, CancellationToken ct = default);`
-  - `DONET_Academy.Backend\Services\TeacherEligibilityService.cs` (dòng 8–25): Kiểm tra đồng thời 2 điều kiện:
-    1. Bảng `GiaoVien_MonHocs` có bản ghi khớp `(MaHoSoGiaoVien, MaMonHoc)` với `TrangThaiDuyet == TrangThaiHoSoGiaoVien.DaDuyet`.
+  - `DONET_Academy.Backend\Services\TeacherEligibilityService.cs` (dòng 10–24): Kiểm tra đồng thời cả **3 điều kiện**:
+    1. Bảng `GiaoVien_MonHocs` có bản ghi khớp `(MaHoSoGiaoVien, MaMonHoc)` với `TrangThaiDuyet == TrangThaiHoSoGiaoVien.DaDuyet` **và môn học chưa bị Admin ẩn (`x.MonHoc != null && x.MonHoc.TrangThai == true`)**.
     2. Bảng `HoSoGiaoViens` có hồ sơ khớp `MaHoSoGiaoVien` với `TrangThaiDuyet == TrangThaiHoSoGiaoVien.DaDuyet`, kèm `NguoiDung != null`, `TaiKhoan != null` và `TaiKhoan.TrangThai == true`.
 - **Các điểm TV4 gọi `CanTeachAsync`:**
-  1. `TutoringService.CreateSlotAsync` (`TutoringService.cs` dòng 431) — chặn mở ca dạy mới nếu hồ sơ/môn chưa được duyệt (trả 403).
-  2. `TutoringService.UpdateSlotAsync` (`TutoringService.cs` dòng 494) — chặn sửa môn học sang môn chưa được duyệt (trả 403).
-  3. `TutoringService.CreateBookingAsync` (`TutoringService.cs` dòng 656) — kiểm tra lại ngay tại thời điểm học sinh đặt lịch phòng trường hợp giáo viên vừa bị khóa hoặc thu hồi quyền dạy (trả 400).
+  1. `TutoringService.CreateSlotAsync` — chặn mở ca dạy mới nếu hồ sơ/môn chưa duyệt hoặc môn đã ẩn (trả `403`).
+  2. `TutoringService.UpdateSlotAsync` — chặn sửa môn học sang môn chưa duyệt hoặc đã ẩn (trả `403`).
+  3. `TutoringService.GetSlotForBookingAsync` & `TutoringService.BookSlotAsync` — kiểm tra lại ở bước xem trước xác nhận đặt lịch và thời điểm đặt lịch thực tế (trả `400`).
 
 ---
 
-### 6.6. Đăng ký DI Module TV4 (`DONET_Academy.Backend\Extensions\TeamModuleExtensions.cs`)
-- Hàm `AddTv4Module(this IServiceCollection services)` (dòng 59–68):
-  - `services.AddScoped<ITutoringService, TutoringService>();` (dòng 62)
-  - `services.AddScoped<ICancellationService, CancellationService>();` (dòng 63)
-  - `services.AddScoped<ICommunityService, CommunityService>();` (dòng 64)
-  - `services.AddHostedService<SessionAutoCompletionService>();` (dòng 66 — chạy nền mỗi 15 giây tại `DONET_Academy.Backend\BackgroundJobs\SessionAutoCompletionService.cs` để gọi `ITutoringService.AutoCompleteOverdueSessionsAsync`)
-  - Phụ thuộc chéo qua DI container (được gọi trong `DONET_Academy.Backend\Program.cs` dòng 53–57):
-    - `IWalletService` được đăng ký bởi `AddTv5Module()` (dòng 72).
-    - `INotificationService` và `ITeacherEligibilityService` được đăng ký bởi `AddTv1Module()` (dòng 23–24).
+### 6.6. Đăng ký DI Module (`DONET_Academy.Backend\Extensions\TeamModuleExtensions.cs`) & Điểm chạm chéo TV1/TV2/TV3 bổ sung
+- **`TeamModuleExtensions` (`DONET_Academy.Backend\Extensions\TeamModuleExtensions.cs`, L1–82):**
+  - `AddTv2Module` (L28–50): bổ sung `IAdminAcademicService -> AdminAcademicService` (L34) và `services.Configure<Tv2CourseOptions>(...)` (L44–47).
+  - `AddTv3Module` (L52–63): bổ sung `IExamActivityService -> ExamActivityService` (L57).
+  - `AddTv4Module` (L65–74): đăng ký `ITutoringService`, `ICancellationService`, `ICommunityService`, và `SessionAutoCompletionService` (`AddHostedService`).
+- **`PublicCatalogController.Home` (`DONET_Academy.Backend\Controllers\PublicCatalogController.cs`, L20–62):**
+  - Thay vì đọc thẳng `HoSoGiaoVien.DanhGiaTB` (có thể lệch khi chưa có đánh giá), trang chủ tổng hợp `ratingStats` trực tiếp từ `db.DanhGias` (`Average` + `Count`, mặc định `0.0` khi 0 đánh giá), đồng bộ hoàn toàn với `GetApprovedTutorsAsync`.
+- **Tinh chỉnh UI liên thông (`Account/Profile.cshtml`, `Home/Index.cshtml`):**
+  - `Account/Profile.cshtml` (L44): bổ sung class `mb-2` cho `<select name="MaMonHoc">` để tách rõ dropdown chọn môn dạy với ô nhập "Trình độ".
+  - `Home/Index.cshtml` (L59–68): cập nhật câu chào thân thiện của mascot Chim Hoàng Anh.
 
 
 ---
