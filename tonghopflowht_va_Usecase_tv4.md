@@ -144,10 +144,10 @@ flowchart LR
     SVC --> EL["TV1: ITeacherEligibilityService.CanTeachAsync<br/>(Hồ sơ + Môn duyệt + MonHoc.TrangThai + TaiKhoan)"]
     SVC --> DB[("LichRanhGiaoViens")]
 ```
-- **Hàm chính:** `TutoringService.CreateSlotAsync(int maHoSoGiaoVien, CreateSlotRequest request, CancellationToken ct = default)` (`TutoringService.cs:469-526`).
+- **Hàm chính:** `TutoringService.CreateSlotAsync(int maHoSoGiaoVien, CreateSlotRequest request, CancellationToken ct = default)` (`TutoringService.cs:583-641`).
   - **Logic xử lý:**
-    1. Kiểm tra `GiaTien` phải là số nguyên trong `[50.000đ .. 100.000.000đ]` (`400`), chuẩn hóa `NormalizeToUtc`, kiểm tra `start > UtcNow + 10 phút` (`400`), `(end - start).TotalMinutes` trong `[30, 480]` (`400`).
-    2. **Khóa `TutoringConcurrencyLocks.GetTeacherLock(maHoSoGiaoVien)`:** Gọi `eligibilityService.CanTeachAsync` (`403` nếu môn chưa duyệt hoặc bị Admin ẩn `MonHoc.TrangThai == false`), kiểm tra trùng giờ (`409`), lưu `LichRanhGiaoVien` (`TrangThai = Trong`).
+    1. Kiểm tra `GiaTien` phải là số nguyên trong `[50.000đ .. 100.000.000đ]` (`400`), chuẩn hóa `NormalizeToUtc`, kiểm tra `start > UtcNow + 10 phút` (`400`), `(end - start).TotalMinutes` trong **`[45, 105]`** (`MinSlotDurationMinutes = 45` phút, `MaxSlotDurationMinutes = 105` phút — 1 giờ 45 phút; ngoài khoảng trả `400`).
+    2. **Khóa `TutoringConcurrencyLocks.GetTeacherLock(maHoSoGiaoVien)`:** Gọi `eligibilityService.CanTeachAsync` (`403` nếu môn chưa duyệt hoặc bị Admin ẩn `MonHoc.TrangThai == false`), kiểm tra trùng giờ (`TrangThai != DaHuy && TrangThai != HoanThanh` $\to$ `409`; các ca `HoanThanh` và `DaHuy` không chặn mở ca mới), lưu `LichRanhGiaoVien` (`TrangThai = Trong`).
   - **Output & Nơi nhận:** `201 Created` (`SlotDto`) -> Redirect về `/Teacher/Schedule`.
 
 #### A4. Sửa ca rảnh (`UpdateSlot`)
@@ -159,8 +159,8 @@ flowchart LR
   - **Logic xử lý:** Lock `GetSlotLock(maLichRanh)` -> kiểm tra `404`/`403`/`409` -> `Remove(slot)` + `SaveChangesAsync()`.
 
 #### A6. Xem danh sách lớp 1-1 của Giáo viên
-- **Hàm chính:** `TutoringService.GetMySessionsAsync(...)` (`TutoringService.cs:973-993`) -> `Teacher/Views/Classrooms/Index.cshtml`.
-  - **Cập nhật UI:** Bỏ link phòng trùng lặp trên card (khi đã hoàn thành hiện *"Xem tóm tắt buổi dạy"*; khi chưa mở phòng hiện *"Mở phòng trước 15 phút"*; khi đóng `VangMat` hiện nút *"Xem chi tiết phiên"*). Nút *"Hủy buổi dạy (Hoàn 100%)"* chỉ hiển thị khi `UtcNow < ThoiGianKetThuc` (`canTeacherCancel`).
+- **Hàm chính:** `TutoringService.GetMySessionsAsync(...)` (`TutoringService.cs:1096-1116`) -> `Teacher/Views/Classrooms/Index.cshtml`.
+  - **Cập nhật UI:** Bỏ link phòng trùng lặp trên card; khi `CoViPhamHoacVangMat == true` hiển thị badge theo `NhanTrangThaiDong` (`Đã đóng (GV rời phòng)`, `Đã đóng (HS rời phòng)`, `Đã đóng (cả hai rời phòng)`,...) và link **`"Xem chi tiết đóng ca"`**; khi hoàn thành bình thường hiện *"Xem tóm tắt buổi dạy"*; khi chưa mở phòng hiện *"Mở phòng trước 15 phút"*. Nút *"Hủy buổi dạy (Hoàn 100%)"* chỉ hiển thị khi `UtcNow < ThoiGianKetThuc` (`canTeacherCancel`).
 
 #### A7. Giáo viên hủy ca đã có Học sinh đặt (hoàn 100% trước giờ kết thúc)
 ```mermaid
@@ -219,8 +219,8 @@ flowchart TD
   - **Cập nhật:** Bảo vệ bằng cặp khóa theo thứ tự cố định **`TutoringConcurrencyLocks.GetStudentLock(maHS) -> GetSlotLock(maLichRanh)`** (chống 1 HS bấm đặt 2 ca trùng giờ song song) và kiểm tra `slot.MonHoc != null && slot.MonHoc.TrangThai`.
 
 #### B5. Xem tab "Lịch học 1-1 của tôi"
-- **Hàm chính:** `TutoringService.GetMyBookingsAsync` (`TutoringService.cs:949-971`) -> `Tutors/Index.cshtml` (Tab 2).
-  - **Cập nhật UI:** Bỏ link phòng trùng lặp trên card (khi `HoanThanh` hiện *"Xem tóm tắt buổi học"*, khi chưa tới `-15p` hiện *"Mở phòng trước giờ học 15 phút"*) và nút *"Yêu cầu hủy"* chỉ hiện khi `b.TrangThai == "DaDat"` (ẩn khi đã `DangDienRa`).
+- **Hàm chính:** `TutoringService.GetMyBookingsAsync` (`TutoringService.cs:1072-1094`) -> `Tutors/Index.cshtml` (Tab 2).
+  - **Cập nhật UI:** Khi `CoViPhamHoacVangMat == true` hiển thị nhãn `NhanTrangThaiDong` (`Đã đóng (...)`) + link **`"Xem chi tiết đóng ca"`** (mở card chỉ đọc tại `/Classroom/Room/{id}`); khi `HoanThanh` bình thường hiện *"Xem tóm tắt buổi học"* và chỉ hiện nút đánh giá sao khi `CoTheDanhGia == true`; khi chưa tới `-15p` hiện *"Mở phòng trước giờ học 15 phút"*; nút *"Yêu cầu hủy"* chỉ hiện khi `b.TrangThai == "DaDat"`.
 
 ---
 
@@ -239,16 +239,16 @@ flowchart TD
     CheckState -->|Chưa| CheckTime{"UtcNow >= ThoiGianBatDau - 15p?"}
     CheckTime -->|Chưa tới -15p| VEarly["Render màn hình 'Chưa đến giờ mở phòng'<br/>JS hẹn tự reload tại openJoinUtc + 2s"]
     CheckTime -->|Đã mở| JOIN["POST api/tutoring/sessions/{id}/join<br/>TutoringService.JoinSessionAsync"]
-    JOIN -->|400/403/409 (ví dụ chờ duyệt hủy / quá hạn)| VErr["ViewData['JoinFailed']=true -> Render lỗi trên Room"]
+    JOIN -->|"400/403/409 (ví dụ chờ duyệt hủy / quá hạn)"| VErr["ViewData['JoinFailed']=true -> Render lỗi trên Room"]
     JOIN -->|200 OK| VLive["isActiveInRoom=true -> Render Jitsi iframe + LeaveGuard + RealtimeSync"]
 ```
-- **Hàm chính:** `ClassroomController.Room(int id)` (`ClassroomController.cs:16-100`) & `TutoringService.GetSessionByIdAsync(...)` (`TutoringService.cs:1043-1072`).
+- **Hàm chính:** `ClassroomController.Room(int id)` (`ClassroomController.cs:16-112`) & `TutoringService.GetSessionByIdAsync(...)` (`TutoringService.cs:1250-1284`).
   - **Logic & Quy tắc mở cửa:**
-    1. Gọi `GET api/tutoring/sessions/{id}`: kiểm tra người dùng có thuộc phiên học hoặc là `Admin` (`403`). Nếu `DatLich.TrangThai == DaHuy` và `role != Admin` -> `400` kèm lý do hủy/vắng mặt -> chuyển hướng về danh sách lịch.
+    1. Gọi `GET api/tutoring/sessions/{id}`: kiểm tra người dùng có thuộc phiên học hoặc là `Admin` (`403`). Cho phép HS/GV xem chỉ đọc các ca đóng do `TrangThai == VangMat && !isAdminManualCancel` (`isViewableClosedAbsence`) để mở link **"Xem chi tiết đóng ca"**; các ca `DaHuy` do hủy thủ công trước giờ vẫn trả `400` cho HS/GV và chuyển hướng về danh sách lịch.
     2. **Admin thuần (`isAdmin && !isTeacher && !isStudent`):** Trả ngay `AdminRoom.cshtml`, tuyệt đối không gọi `/join`.
-    3. **HS/GV:** Nếu `DaHoanThanhNghiemThu == true` hoặc chính user đang ở trạng thái `HocSinhDaRoiPhong`/`GiaoVienDaRoiPhong == true`, KHÔNG gọi `/join`, render thẳng màn hình Hoàn thành hoặc màn hình Vàng "Tạm rời phòng".
-    4. **Điều kiện mở cửa 15 phút trước giờ học:** Nếu `DateTime.UtcNow < ThoiGianBatDau.AddMinutes(-15)`, Web không gọi `/join`, render màn hình `"Chưa đến giờ mở lớp/phòng"`, đồng thời JS (`initClassroomRealtimeSync`, `tv4-tutoring.js:368-390`) đặt timer tự `window.location.replace('/Classroom/Room/' + sessionId)` khi chạm mốc `openJoinUtc + 2s` (tối đa 2 lần thử dùng `sessionStorage['donet:open-reload:{id}']` để tránh vòng lặp reload khi lệch đồng hồ client).
-    5. Khi đã vào cửa sổ `>= ThoiGianBatDau - 15m`, Web gọi `POST api/tutoring/sessions/{id}/join`. Nếu API trả `409` (ví dụ đang có `YeuCauHuyBuoi == ChoDuyet`, hoặc vừa bị chốt vắng mặt 15p/rời phòng quá hạn) -> Web gọi lại `GET` để đồng bộ dữ liệu mới nhất, gắn `ViewData["JoinFailed"] = true` và render thẻ lỗi (KHÔNG bật Jitsi, KHÔNG gắn `data-classroom-active`).
+    3. **HS/GV:** Nếu `DaHoanThanhNghiemThu == true`, `TrangThai == "VangMat"`, `TrangThaiDatLich == "DaHuy"`, `CoViPhamHoacVangMat == true`, hoặc chính user đang ở trạng thái `HocSinhDaRoiPhong`/`GiaoVienDaRoiPhong == true`, KHÔNG gọi `/join`, render thẳng `StudentRoom` / `TeacherRoom` ở chế độ Tạm rời, Hoàn thành, hoặc Card đóng ca chỉ đọc (`isClosedByViolation`).
+    4. **Điều kiện mở cửa 15 phút trước giờ học:** Nếu `DateTime.UtcNow < ThoiGianBatDau.AddMinutes(-15)`, Web không gọi `/join`, render màn hình `"Chưa đến giờ mở lớp/phòng"`, đồng thời JS (`initClassroomRealtimeSync`, `tv4-tutoring.js`) đặt timer tự `window.location.replace('/Classroom/Room/' + sessionId)` khi chạm mốc `openJoinUtc + 2s` (tối đa 2 lần thử dùng `sessionStorage['donet:open-reload:{id}']`).
+    5. Khi đã vào cửa sổ `>= ThoiGianBatDau - 15m`, Web gọi `POST api/tutoring/sessions/{id}/join`. Nếu API trả `409` (ví dụ đang có `YeuCauHuyBuoi == ChoDuyet`, vừa bị chốt vắng mặt 15p, quá hạn rời phòng 10p, hoặc `BothLeft`) -> Web gọi lại `GET` để đồng bộ dữ liệu mới nhất, gắn `ViewData["JoinFailed"] = true` và render thẻ lỗi/đóng ca (KHÔNG bật Jitsi, KHÔNG gắn `data-classroom-active`).
 
 #### C2. Vào phòng lần đầu -> Nhúng phòng họp + Điểm danh + Nút "Mở phòng học toàn màn hình"
 - **Hàm chính:** `TutoringService.JoinSessionAsync(int maNguoiDung, string role, int maPhienHoc, CancellationToken ct)` (`TutoringService.cs:1156-1354`).
@@ -290,34 +290,35 @@ sequenceDiagram
   - `TutoringService.LeaveSessionAsync(..., isExplicitExit: false)` (`L1419-1420`, `L1483-1484`): nếu `(now - AliveUtc).TotalSeconds <= 2.5` thì bỏ qua tín hiệu unload cũ đến trễ; nếu `>= endUtc` hoặc GV `>= requiredAt` (96%) cũng bỏ qua không ghi `_UNLOAD`.
 
 #### C5. Nút "Rời khỏi phòng" / Rời phòng chờ `< startUtc` (**Quyết định #2**) & Đồng bộ Real-time
-- **Hàm chính:** `ClassroomController.Leave` (`L154-182`) -> `TutoringService.LeaveSessionAsync(..., isExplicitExit: true)` (`L1436-1577`).
+- **Hàm chính:** `ClassroomController.Leave` -> `TutoringService.LeaveSessionAsync(..., isExplicitExit: true)` (`TutoringService.cs:1536-1774`).
   - **1. Nếu đang ở phòng chờ TRƯỚC giờ bắt đầu (`now < startUtc` — Quyết định #2):**
     - Tuyệt đối KHÔNG tính `'đã điểm danh'` hay phạt: thu hồi `GioVaoHocSinh = null` / `GioVaoGiaoVien = null`, xóa toàn bộ tag `ROI`/`UNLOAD`/`ALIVE`/`ABSENT`.
     - Nếu cả hai đều `GioVao == null` và đang ở `DangDienRa`: hoàn trả `PhienHoc1V1 = ChuaDienRa`, `ThoiGianVaoThucTe = null`, `DatLich = DaDat`, `LichRanh = DaDat`.
     - Gửi thông báo cho đối phương về việc đã rời phòng chờ trước giờ bắt đầu; `ClassroomController.Leave` redirect ra danh sách lớp/lịch (`RedirectByRole()`) kèm thông báo nhắc vào lại trước giờ học để điểm danh.
   - **2. Nếu `now >= endUtc` (`UX-LOGIC-1`):** Trả `200 OK` không gắn `_ROI` và không phạt.
-  - **3. Nếu là Giáo viên đã đạt `>= requiredAt` (`96%` — `CRITICAL-1`):** Xóa `TeacherUnloadUtc` và trả `200 OK` miễn phạt 30 phút.
-  - **4. Nếu rời trong giờ học (`[startUtc, endUtc)` với HS hoặc `[startUtc, requiredAt)` với GV):** Gắn `[SYS:HS_ROI=now]` (15p) / `[SYS:GV_ROI=now]` (30p) và gửi `SafeNotifyAsync`.
-- **Đồng bộ Real-time (`tv4-tutoring.js`):** Ngoài `daHoanThanhNghiemThu` và `selfLeftNow`, trang HS/GV tự reload ngay khi đổi **`daCoYeuCauHuy`** (`hasCancel`) hoặc **`trangThaiYeuCauHuy`** (`cancelStatus`).
+  - **3. Nếu đã đạt ngưỡng miễn phạt đối xứng `>= requiredAt` (`96%` thời lượng — cả GV và HS):** Xóa `UnloadUtc` và trả `200 OK` miễn phạt hoàn toàn giới hạn 10 phút.
+  - **4. Nếu rời trong giờ học (`[startUtc, requiredAt)` cho cả HS lẫn GV):** Gắn `[SYS:HS_ROI=now]` (10 phút) / `[SYS:GV_ROI=now]` (10 phút) và gửi `SafeNotifyAsync`.
+- **Đồng bộ Real-time (`tv4-tutoring.js`) & Nhãn đóng phòng (`ResolveClosureInfo`):** Ngoài `daHoanThanhNghiemThu` và `selfLeftNow`, trang HS/GV tự reload ngay khi đổi **`daCoYeuCauHuy`** (`hasCancel`), **`trangThaiYeuCauHuy`** (`cancelStatus`), hoặc nhận diện trạng thái kết thúc thông qua 6 nhãn `NhanTrangThaiDong` (`Đã đóng (vắng mặt đầu giờ)` / `Đã đóng (HS rời phòng)` / `Đã đóng (GV rời phòng)` / `Đã đóng (cả hai rời phòng)` / `Đã đóng (hết thời hạn)` / `Đã hủy`).
 
 #### C6. Nút "Vào lại phòng học" / "Vào lại phòng dạy" (`Reconnect`)
-- **Hàm chính:** `ClassroomController.Rejoin(int id)` (`L203-215`) -> `POST api/tutoring/sessions/{id}/join` -> `TutoringService.JoinSessionAsync(...)` (`L1156-1354`).
-  - **Logic xử lý:**
-    1. **Nếu là GV:** Chỉ phạt khi rời **trước ngưỡng `96%`** (`leftBeforeRequired`), **học sinh không rời trước** (`!studentLeftEarlier`), và `(now - TeacherLeaveUtc) >= 30 phút` -> gọi `AutoRefundTeacherLeaveViolationInternalAsync` (`409 Conflict`). Ngược lại -> xóa tag rời/unload/vắng, cập nhật `TeacherAliveUtc = now`, đặt `hadSignificantLeave = true`.
-    2. **Nếu là HS:** Tính **`effectiveLeaveStart = hsLeftUtc < startUtc ? startUtc : hsLeftUtc`** (`CRITICAL-2`); chỉ chốt ca nếu **`now >= startUtc + 15p`** và `(now - effectiveLeaveStart) >= 15 phút` trong khi GV có mặt (`!TeacherLeaveUtc && !TeacherAbsent`) -> gọi `CompleteSessionInternalAsync(..., markStudentDropped: true)` (gắn `HS_DROPPED=1` để chặn đánh giá sao!) & trả `409 Conflict`. Ngược lại -> xóa cờ rời/vắng, cập nhật `StudentAliveUtc = now`, đặt `hadSignificantLeave = true`.
-    3. Gửi `SafeNotifyAsync` báo đối phương khi `hadSignificantLeave == true`.
+- **Hàm chính:** `ClassroomController.Rejoin(int id)` -> `POST api/tutoring/sessions/{id}/join` -> `TutoringService.JoinSessionAsync(...)` (`TutoringService.cs:1286-1534`).
+  - **Logic xử lý (dùng chung `EvaluateLeaveSettlementCandidate`):**
+    1. **Kiểm tra trạng thái vi phạm 2 bên trước:** Nếu cả 2 cùng đang có mốc rời phòng hợp lệ trước ngưỡng `96%` và đã quá **10 phút kể từ người rời trước** $\rightarrow$ gọi `AutoCloseBothLeftViolationInternalAsync` (hoàn **100%** học phí cho HS, `DatLich = DaHuy`, `PhienHoc1V1 = VangMat`) & trả `409 Conflict`.
+    2. **Nếu là GV quay lại:** Chỉ phạt khi rời **trước ngưỡng `96%`** (`leftBeforeRequired`), **học sinh không rời trước** (`!studentLeftEarlier`), và `(now - TeacherLeaveUtc) >= 10 phút` -> gọi `AutoRefundTeacherLeaveViolationInternalAsync` (hoàn **100%** nếu rời `< 50%` thời lượng, hoặc **85%** cho HS + **15%** còn lại chia GV/Sàn nếu rời `>= 50%` thời lượng) & trả `409 Conflict`. Ngược lại -> xóa tag rời/unload/vắng, cập nhật `TeacherAliveUtc = now`, đặt `hadSignificantLeave = true`.
+    3. **Nếu là HS quay lại:** Tính **`effectiveLeaveStart = hsLeftUtc < startUtc ? startUtc : hsLeftUtc`**; chỉ phạt khi HS rời trước `96%`, GV đang ở lại (`!TeacherLeaveUtc && !TeacherAbsent`), **`now >= startUtc + 10 phút`** và `(now - effectiveLeaveStart) >= 10 phút` -> gọi `CompleteSessionInternalAsync(..., markStudentDropped: true)` (gắn `HS_DROPPED=1` để chặn đánh giá sao, chia tiền GV & Sàn!) & trả `409 Conflict`. Ngược lại -> xóa cờ rời/vắng, cập nhật `StudentAliveUtc = now`, đặt `hadSignificantLeave = true`.
+    4. Gửi `SafeNotifyAsync` báo đối phương khi `hadSignificantLeave == true`.
 
-#### C7. Rule 4: Đóng trình duyệt > 10 phút không mở lại HOẶC bấm Đăng xuất (kèm Phòng chờ `< startUtc`)
-1. **Nhánh Đóng trình duyệt (`Pass 0` — `TryPromoteExpiredUnloadAsync`, `TutoringService.cs:2257-2405`):**
-   - Worker quét mỗi **15 giây**:
-     - **Nếu đóng tab từ trước giờ bắt đầu (`UnloadUtc < startUtc` — Quyết định #2):** Sau khi qua `startUtc + 6 giây` HOẶC đóng tab quá 10 phút trong lúc chờ -> tự động thu hồi điểm danh (`GioVao = null`), xóa tag `UNLOAD/ALIVE/ROI/ABSENT`, hoàn trả `ChuaDienRa`/`DaDat` nếu cả 2 null và thông báo đối phương (KHÔNG gắn `_ABSENT`/`_ROI`).
-     - **Nếu `UnloadUtc >= endUtc` hoặc GV `UnloadUtc >= requiredAt (96%)` (`CRITICAL-1`):** CHỈ xóa `UNLOAD`, tuyệt đối không phạt.
-     - **Nếu đóng tab trong giờ học và quá 10 phút:** Promote thành `ABSENT=1` + `LeaveUtc = UnloadUtc`, gửi `SafeNotifyAsync` kèm số phút đếm ngược thực tế còn lại (`hsRemainMinutes` / `gvRemainMinutes` — `UX-LOGIC-2`).
-2. **Nhánh Bấm Đăng xuất (`HandleUserLoggedOutAsync`, `TutoringService.cs:1634-1817`):**
+#### C7. Đóng trình duyệt (1 phút) HOẶC bấm Đăng xuất (0 giây) + Phòng chờ `< startUtc`
+1. **Nhánh Đóng trình duyệt (`Pass 0` — `TryPromoteExpiredUnloadAsync`, `TutoringService.cs:2483-2646`):**
+   - Worker quét mỗi **15 giây** với hằng số **`UnloadConfirmationMinutes = 1` (1 phút)**:
+     - **Nếu đóng tab từ trước giờ bắt đầu (`UnloadUtc < startUtc` — Quyết định #2):** Sau khi qua `startUtc + 6 giây` HOẶC đóng tab quá **1 phút** trong lúc chờ -> tự động thu hồi điểm danh (`GioVao = null`), xóa tag `UNLOAD/ALIVE/ROI/ABSENT`, hoàn trả `ChuaDienRa`/`DaDat` nếu cả 2 null và thông báo đối phương (KHÔNG gắn `_ABSENT`/`_ROI`).
+     - **Nếu `UnloadUtc >= endUtc` hoặc đã đạt `UnloadUtc >= requiredAt (96%)` (áp dụng đối xứng cho cả GV và HS):** CHỈ xóa `UNLOAD`, tuyệt đối không phạt.
+     - **Nếu đóng tab trong giờ học (`[startUtc, requiredAt)`) và quá 1 phút không thấy `KeepAlive`:** Promote thành `ABSENT=1` + `LeaveUtc = UnloadUtc`, chính thức kích hoạt bộ đếm **10 phút tạm rời phòng** và gửi `SafeNotifyAsync` kèm số phút đếm ngược thực tế còn lại (`hsRemainMinutes` / `gvRemainMinutes` — `1..10 phút`).
+2. **Nhánh Bấm Đăng xuất (`HandleUserLoggedOutAsync`, `TutoringService.cs:1830-2025`):**
    - Khóa `TutoringConcurrencyLocks.GetBookingLock(MaDatLich)`.
    - Nếu `checkNow < startUtc` (**Quyết định #2**): thu hồi điểm danh phòng chờ (`GioVao = null`, xóa flag, hoàn trả `ChuaDienRa`/`DaDat` nếu cả 2 null) và báo đối phương (không phạt vắng).
-   - Nếu GV đã đạt `checkNow >= requiredAt (96%)` (`CRITICAL-1`): chỉ xóa `TeacherUnloadUtc`, miễn phạt.
-   - Các trường hợp đang trong ca còn lại: gắn `_ABSENT=1`, `_ROI = LeaveUtc ?? checkNow` và báo đối phương.
+   - Nếu đã đạt `checkNow >= requiredAt (96%)` (áp dụng đối xứng cho cả GV và HS): chỉ xóa `UnloadUtc`, miễn phạt.
+   - Các trường hợp đang trong ca còn lại (`< 96%`): kích hoạt **ngay lập tức (0 giây)** `ABSENT=1`, `LeaveUtc = LeaveUtc ?? checkNow` (bắt đầu tính ngay bộ đếm 10 phút) và báo đối phương.
 
 #### C8. Vắng mặt đầu giờ sau 15 phút từ `ThoiGianBatDau` (3 Trường hợp)
 ```mermaid
@@ -330,25 +331,47 @@ flowchart TD
     SW -->|"TH2: GV có, HS vắng"| TH2["CompleteSessionInternalAsync<br/>QuyetToanBuoiHocAsync (Chia tiền GV/Sàn)<br/>DatLich=HoanThanh, LichRanh=HoanThanh, PhienHoc=DaHoanThanh"]
     SW -->|"TH3: Cả 2 cùng vắng"| TH3["AutoRefundNoShowSessionInternalAsync(bothAbsent: true)<br/>Hoàn 100% HS với lý do 'Cả GV và HS không vào đúng giờ'<br/>DatLich=DaHuy, LichRanh=DaHuy, PhienHoc=VangMat"]
 ```
-- **Hàm chính:** `EvaluateInitial15MinNoShowForSessionAsync` (`L2407-2480`) & `AutoRefundNoShowSessionInternalAsync` (`L2482-2656`).
-  - Bổ sung kiểm tra `StudentUnloadUtc < startUtc` / `TeacherUnloadUtc < startUtc` để reset `GioVao = null` trước khi xét TH1/TH2/TH3 (ai vào sớm trước giờ nhưng tắt tab trước giờ học và không quay lại trước `startUtc` sẽ tính là không duy trì điểm danh). Mọi mô tả `HoanTienHuyLichAsync` đều gắn đủ `[DatLich:#...] [YeuCauHuy:#...]`.
+- **Hàm chính:** `EvaluateInitial15MinNoShowForSessionAsync` (`TutoringService.cs:2648-2720`) & `AutoRefundNoShowSessionInternalAsync` (`TutoringService.cs:2723-2906`).
+  - Quét mọi `StudentUnloadUtc < startUtc` / `TeacherUnloadUtc < startUtc` để reset `GioVao = null` trước khi xét TH1/TH2/TH3 (vào phòng chờ `< startUtc` nhưng rời/tắt tab trước `startUtc` quá 1p hoặc qua `startUtc + 6s` sẽ bị thu hồi điểm danh). Nếu một bên rời sau `startUtc` (nhưng vẫn trước `startUtc + 15p`) và vẫn còn nằm trong hạn 10 phút thì vẫn được coi là `"đang chờ"` cho tới khi kết thúc mốc `10 phút`. Mọi mô tả `HoanTienHuyLichAsync` đều gắn đủ `[DatLich:#...] [YeuCauHuy:#...]`.
 
-#### C9. Rời phòng quá hạn: HS >= 15 phút vs GV >= 30 phút
-1. **HS rời phòng >= 15 phút (`Pass 1B`, `TutoringService.cs:2112-2193`):**
-   - Bắt buộc `now >= startUtc + 15p` và `(now - Max(hsLeftUtc, startUtc)).TotalMinutes >= 15` (`CRITICAL-2`); gọi `CompleteSessionInternalAsync(..., markStudentDropped: true)` để gắn **`[SYS:HS_DROPPED=1]`** (chặn HS đó đánh giá sao giáo viên).
-2. **GV rời phòng >= 30 phút (`Pass 1A`, `L2058-2110` & `AutoRefundTeacherLeaveViolationInternalAsync`, `L2658-2843`):**
-   - Khóa `BookingLock`, **miễn phạt nếu `gvLeftUtc >= GetRequiredCompletionUtc(start, end)` (`>= 96%` — `CRITICAL-1`) hoặc nếu học sinh đã rời trước (`StudentLeaveUtc <= gvLeftUtc` — `HIGH-2`)**.
-   - Nếu vi phạm thực sự: hoàn **100%** (< 50% thời lượng) hoặc **60%** (>= 50% thời lượng, tất toán 40% còn lại cho GV & Sàn), mô tả ví luôn gắn `[DatLich:#...] [YeuCauHuy:#...]`.
+#### C9. Rời phòng quá hạn 10 phút (Rời đơn phương vs Cả hai cùng rời)
+- **Hàm đánh giá chung:** `EvaluateLeaveSettlementCandidate` & `AutoCloseBothLeftViolationInternalAsync` (`TutoringService.cs:3292-3569`), gọi từ Worker (`Pass 1A/1B` & `Pass 2` ở `AutoCompleteOverdueSessionsAsync`) và `JoinSessionAsync`.
+1. **Quy tắc Miễn phạt đối xứng mốc 96% (`GetRequiredCompletionUtc`):** Bất kỳ bên nào (GV hoặc HS) đã có mặt tới mốc **`>= 96%` thời lượng** rồi mới rời đi sẽ **không bị phạt** và không bị tính là vi phạm rời phòng.
+2. **Trường hợp Cả hai cùng rời (`BothLeft` — Phương án 1 biến tấu):** Nếu một người rời trước (khi `< 96%`), sau đó người còn lại cũng rời đi trong lúc bộ đếm 10 phút của người thứ nhất chưa kết thúc, và tới khi **hết 10 phút tính từ người rời trước** mà cả hai vẫn không quay lại $\rightarrow$ hệ thống đóng ca ngay (`AutoCloseBothLeftViolationInternalAsync`): hoàn **100%** học phí về ví HS, đặt `PhienHoc = VangMat`, `DatLich = DaHuy`, `LichRanh = DaHuy`, nhãn UI **`"Đã đóng (cả hai rời phòng)"`**. *(Quy tắc phạt/thưởng đơn phương dưới đây chỉ kích hoạt khi đối phương ở lại chờ đủ 10 phút).*
+3. **HS rời đơn phương `>= 10 phút` (GV ở lại chờ):** Tính từ `Max(hsLeftUtc, startUtc)` khi `now >= startUtc + 10 phút` và HS rời trước `96%` -> gọi `CompleteSessionInternalAsync(..., markStudentDropped: true)` chốt ca thành công cho GV (chia tiền theo `ChinhSachHoaHong`), gắn **`[SYS:HS_DROPPED=1]`** (chặn HS đánh giá sao), nhãn UI **`"Đã đóng (HS rời phòng)"`**.
+4. **GV rời đơn phương `>= 10 phút` (HS ở lại chờ, `AutoRefundTeacherLeaveViolationInternalAsync`, `TutoringService.cs:2908-3100`):**
+   - Áp dụng khi GV rời trước `96%`, trước `endUtc`, và HS không rời trước (`hsLeftUtc == null || hsLeftUtc >= 96%`).
+   - **Rời trước 50% thời lượng (`(gvLeftUtc - startUtc) < duration * 0.5`):** Hoàn **100%** học phí về ví HS (`HoanTienHuyLichAsync`), đặt `DatLich = DaHuy`, `LichRanh = DaHuy`, `PhienHoc = VangMat`, nhãn UI **`"Đã đóng (GV rời phòng)"`**.
+   - **Rời từ đủ 50% thời lượng trở đi (`>= 50%` và `< 96%`):** Hoàn **85%** học phí cho HS, **15%** còn lại (trước phí nền tảng) được quyết toán chia cho GV & Sàn theo `ChinhSachHoaHong`, đặt `DatLich = DaHuy`, `LichRanh = DaHuy`, `PhienHoc = VangMat`, nhãn UI **`"Đã đóng (GV rời phòng)"`**.
 
-#### C10. Nút "Kết thúc buổi dạy — Đóng ca & Nhận tiền" (GV) vs Worker nền 15 giây & Quyết toán hoa hồng động
-- **Hàm chính:** `CompleteSessionAsync` (`L1819-1881`), `CompleteSessionInternalAsync` (`L1883-1973`), `AutoCompleteOverdueSessionsAsync` (`L1975-2255`).
+#### C10. Nút "Kết thúc buổi dạy — Đóng ca & Nhận tiền" (GV) vs Worker nền 15 giây (+2h Safety Net)
+- **Hàm chính:** `CompleteSessionAsync` (`L2027-2090`), `CompleteSessionInternalAsync` (`L2091-2207`), `AutoCompleteOverdueSessionsAsync` (`L2209-2476`).
   - Toàn bộ thao tác dùng chung helper `GetRequiredCompletionUtc` (96%) và khóa `TutoringConcurrencyLocks.GetBookingLock(MaDatLich)`; `CompleteSessionInternalAsync` bảo toàn `StudentAbsent` và lưu thêm `StudentDropped` (`[SYS:HS_DROPPED=1]`).
+  - **Pass 2 (`now >= endUtc + 2 giờ` Safety Net):** Trước khi tự động chốt hoàn thành ca quá hạn +2h, Worker kiểm tra lại `EvaluateLeaveSettlementCandidate` để bảo đảm mọi ca từng có `GV_ROI`/`HS_ROI`/`BothLeft` quá hạn nhưng chưa kịp chốt (nếu có) vẫn được quyết toán đúng theo vi phạm rời phòng thay vì bị hoàn thành nhầm.
 
 #### C11. Admin dự thính / giám sát phòng (`AdminRoom.cshtml`)
 - **Đường dẫn vào:** Từ `/Admin/Tutoring/Slots` (tab Đặt lịch -> *Giám sát phòng*), `/Admin/Tutoring/Sessions` (*Giám sát phòng*), hoặc `/Admin/Moderation` (*Xem phòng học*).
 - **Cập nhật (`AdminRoom.cshtml` & `tv4-tutoring.js`):**
   - Container gắn thêm `data-is-terminal`, `data-has-cancel`, `data-cancel-status`. Nếu đã ở trạng thái terminal (`DaHoanThanhNghiemThu || TrangThai == 'VangMat' || TrangThaiDatLich == 'DaHuy'`) hoặc API trả `403`/`400`/`404`/`409`, JS gọi **`stopAllTimers()`** dừng polling ngay.
+  - Hiển thị phân tách 6 nhãn `NhanTrangThaiDong` để Admin biết chính xác ca học đóng bình thường hay đóng do vi phạm/vắng mặt.
   - Khi còn đang diễn ra, `syncStatus()` cập nhật realtime thêm `#adminActualStart`, `#adminActualEnd`, `#adminSessionNotes`, `#adminTeacherLeaveTime`, `#adminStudentLeaveTime` (bên cạnh các badge trạng thái).
+
+#### C12. Bảng Tổng Hợp Toàn Bộ Điều Luật Phòng Học 1-1 (GV vs HS & Hậu Quả Tài Chính)
+
+| Tình huống / Mốc thời gian | Điều kiện kích hoạt | Trạng thái DB (`Phien` / `DatLich` / `Slot`) | Hậu quả tài chính & Đánh giá sao | Nhãn hiển thị UI (`NhanTrangThaiDong`) |
+| :--- | :--- | :--- | :--- | :--- |
+| **1. Rời phòng chờ trước giờ học (`< startUtc`)** | Bấm Rời phòng / Đăng xuất (0s) / Đóng tab (> 1p hoặc qua `startUtc + 6s`) trước `ThoiGianBatDau` | Thu hồi `GioVao = null`, xóa hết tag hệ thống; hoàn nguyên `ChuaDienRa` / `DaDat` nếu cả 2 trống | Không phạt, không trừ tiền; muốn giữ điểm danh phải vào lại trước hoặc đúng giờ học | Đã rời phòng chờ (nhắc vào lại trước giờ học) |
+| **2. Đóng trình duyệt (Tab Close) trong giờ** | `pagehide` gửi `LeaveBeacon(unload)`, không có `KeepAlive` sau **1 phút** (`UnloadConfirmationMinutes = 1`) | Promote thành `ABSENT=1` + `LeaveUtc = UnloadUtc` | Kích hoạt ngay bộ đếm **10 phút tạm rời phòng** | Đối phương thấy `"Tạm rời phòng"` + đồng hồ 10 phút |
+| **3. Bấm Đăng xuất trong giờ** | `AuthController.Logout` gọi `HandleUserLoggedOutAsync` (`< 96%`) | Gắn ngay `ABSENT=1` + `LeaveUtc = now` (**0 giây**) | Kích hoạt ngay bộ đếm **10 phút tạm rời phòng** | Đối phương thấy `"Tạm rời phòng"` + đồng hồ 10 phút |
+| **4. Vào trễ 15p đầu giờ — TH1 (GV vắng)** | `now >= startUtc + 15p`: HS đã vào & còn giữ điểm danh; GV chưa vào (hoặc mất điểm danh `< startUtc`) | `VangMat` / `DaHuy` / `DaHuy` | **Hoàn 100%** học phí về ví HS (tạo `YeuCauHuyBuoi` tự động) | `Đã đóng (vắng mặt đầu giờ)` |
+| **5. Vào trễ 15p đầu giờ — TH2 (HS vắng)** | `now >= startUtc + 15p`: GV đã vào & còn giữ điểm danh; HS chưa vào (hoặc mất điểm danh `< startUtc`) | `DaHoanThanh` / `HoanThanh` / `HoanThanh` | Chia **100%** tiền cho GV & Sàn theo `ChinhSachHoaHong` (ví dụ 80%/20%); HS bị `HS_ABSENT=1` (**cấm đánh giá sao**) | `Đã đóng (HS vắng mặt)` |
+| **6. Vào trễ 15p đầu giờ — TH3 (Cả 2 vắng)** | `now >= startUtc + 15p`: Cả GV & HS đều không có điểm danh hợp lệ | `VangMat` / `DaHuy` / `DaHuy` | **Hoàn 100%** học phí về ví HS (*"Cả GV và HS không vào đúng giờ"*) | `Đã đóng (vắng mặt đầu giờ)` |
+| **7. Tạm rời trong ca — GV rời `>= 10p` (`< 50%`)** | HS vẫn ở lại chờ; GV rời trước `50%` thời lượng và quá 10 phút không vào lại | `VangMat` / `DaHuy` / `DaHuy` | **Hoàn 100%** học phí cho HS (vi phạm nặng) | `Đã đóng (GV rời phòng)` |
+| **8. Tạm rời trong ca — GV rời `>= 10p` (`>= 50%` & `< 96%`)** | HS vẫn ở lại chờ; GV rời từ `50%` đến dưới `96%` thời lượng và quá 10 phút | `VangMat` / `DaHuy` / `DaHuy` | **Hoàn 85%** cho HS; **15%** còn lại (trước phí sàn) chia cho GV & Sàn theo `ChinhSachHoaHong` | `Đã đóng (GV rời phòng)` |
+| **9. Tạm rời trong ca — HS rời `>= 10p` (`< 96%`)** | GV vẫn ở lại chờ; `now >= startUtc + 10p` & `(now - Max(hsLeft, start)) >= 10p` | `DaHoanThanh` / `HoanThanh` / `HoanThanh` + `[SYS:HS_DROPPED=1]` | Chia **100%** cho GV & Sàn theo `ChinhSachHoaHong`; HS **cấm đánh giá sao** | `Đã đóng (HS rời phòng)` |
+| **10. Cả hai cùng rời phòng (`BothLeft`)** | 1 người rời trước (`< 96%`), người kia rời theo khi bộ đếm 10p chưa hết, và hết 10p từ người rời trước cả 2 đều vắng | `VangMat` / `DaHuy` / `DaHuy` | **Hoàn 100%** học phí về ví HS (hủy ca) | `Đã đóng (cả hai rời phòng)` |
+| **11. Rời khi đã đạt `>= 96%` thời lượng** | GV hoặc HS bấm Rời / Đóng tab / Đăng xuất ở mốc `now >= startUtc + 96% * duration` | Không gắn phạt rời phòng; chờ GV bấm Kết thúc hoặc Worker `+2h` | **Miễn phạt đối xứng**; giữ nguyên quyền nghiệm thu & đánh giá (nếu đủ 2 bên) | `Hoàn thành` (khi đóng ca bình thường) |
+| **12. Giới hạn mở ca & Trùng lịch** | Tạo/sửa `LichRanhGiaoVien` (`CreateSlotAsync`/`UpdateSlotAsync`) | Độ dài ca **`45..105 phút`**; auto-sync `+90 phút` | Ca `HoanThanh` / `DaHuy` **không** chặn mở ca mới nếu khung giờ hợp lệ trong tương lai | Lịch sạch, không khóa oan sau khi đóng ca |
 
 ---
 
@@ -371,15 +394,24 @@ flowchart LR
   - Khóa `TutoringConcurrencyLocks.GetBookingLock(MaDatLich)`; chặn `409` nếu đã từng bị `TuChoi` mà đã vào cửa sổ `-15 phút` trước giờ học; thông báo Admin gộp từ cả legacy lẫn Identity; gắn tag `[DatLich:#...] [YeuCauHuy:#...]` qua `WalletService.FormatRefundDescription`.
 
 #### D2. Admin duyệt (`Approve`) / từ chối (`Reject`) hủy trong `Moderation`
-- **Hàm chính:** `CancellationService.ReviewCancellationAsync(...)` (`CancellationService.cs:421-702`), gọi từ `Admin/ModerationController.ReviewCancellation`.
-  - **Cập nhật Logic:** Khóa `BookingLock` & `ReloadAsync` chống stale entity; khi `Approve == false` vẫn cho phép đóng các `ChoDuyet` treo trên lịch đã tự đóng, và nếu từ chối yêu cầu hủy của GV khi ca đang `DangDienRa` + GV đã điểm danh + chưa tới `endUtc` thì tự gắn `[SYS:GV_ROI=now]` để buộc GV quay lại dạy (`CRITICAL-3`); câu thông báo chia tiền hiển thị rõ *"trước phí nền tảng"* khi hoàn một phần; mọi `SafeNotifyAsync` thực thi ngoài lock.
+- **Hàm chính:** `CancellationService.ReviewCancellationAsync(...)` (`CancellationService.cs:421-683`), gọi từ `Admin/ModerationController.ReviewCancellation`.
+  - **Cập nhật Logic:** Khóa `BookingLock` & `ReloadAsync` chống stale entity; khi `Approve == false` vẫn cho phép đóng các `ChoDuyet` treo trên lịch đã tự đóng, và nếu từ chối yêu cầu hủy của GV khi ca đang `DangDienRa` + GV đã điểm danh + chưa tới `endUtc` thì tự gắn `[SYS:GV_ROI=now]` qua `TutoringService.SessionNoteStateHelper.SetTeacherLeaveIfMissing(...)` để buộc GV quay lại dạy (`CRITICAL-3`); câu thông báo chia tiền hiển thị rõ *"trước phí nền tảng"* khi hoàn một phần; mọi `SafeNotifyAsync` thực thi ngoài lock.
+
+#### D3. Bảng Ma Trận Điều Luật Hủy Buổi Học (Hủy Sớm vs Hủy Muộn theo `ChinhSachHuy`)
+
+| Vai trò & Điều kiện | Mốc so sánh thời gian (`ChinhSachHuy`) | Giá trị lưu `YeuCauHuyBuoi` | Hậu quả tài chính khi Admin **Duyệt** | Hậu quả khi Admin **Từ chối** |
+| :--- | :--- | :--- | :--- | :--- |
+| **1. Học sinh hủy SỚM (Đúng hạn)** | `(ThoiGianBatDau - now).TotalHours >= policy.SoGioTruocBuoiHoc` (ví dụ mặc định `>= 48 giờ`) | `DungHan = true`<br/>`SoTienDuocHoan = Round(GiaTien * policy.TiLeHoanTien)` | Hoàn `policy.TiLeHoanTien` (ví dụ 100%, hoặc hoàn một phần nếu chính sách đặt < 100%) về ví HS. Nếu hoàn một phần (`0 < SoTien < GiaTien`), phần còn lại (**trước phí nền tảng**) chia cho GV & Sàn theo `ChinhSachHoaHong` (`DaHuy` / `VangMat`). | `TrangThai = TuChoi`, giữ nguyên `DatLich` & tiền tạm giữ `KhoanTamGiu`. Nếu sau đó gửi lại yêu cầu mới trong vòng `<= 15 phút` trước giờ học $\rightarrow$ chặn `409 Conflict` (chống spam). |
+| **2. Học sinh hủy MUỘN (Trễ hạn)** | `(ThoiGianBatDau - now).TotalHours < policy.SoGioTruocBuoiHoc` | `DungHan = false`<br/>`SoTienDuocHoan = 0` (`tiLeHoan = 0.0`) | Hoàn **0đ** cho HS; gọi `QuyetToanBuoiHocAsync` giải phóng `KhoanTamGiu` để chia **100%** tiền cho **Giáo viên & Sàn** theo `ChinhSachHoaHong` + ghi `HoanTien(SoTienHoan = 0)`. | Giữ nguyên `DatLich` & tiền tạm giữ. Nếu bị từ chối khi còn `<= 15 phút` trước giờ học thì không được gửi lại (`409`). |
+| **3. Giáo viên / Admin chủ động hủy** | Không phụ thuộc mốc `SoGioTruocBuoiHoc` (GV chỉ được hủy trước `ThoiGianKetThuc`) | `DungHan = true`<br/>`SoTienDuocHoan = booking.GiaTien` (**100%**) | Hoàn **100%** học phí về ví HS qua `HoanTienHuyLichAsync`, chuyển `DatLich = DaHuy`, `LichRanh = DaHuy`, `PhienHoc = VangMat`. | Nếu Admin từ chối yêu cầu hủy giữa buổi của **GV** (`DatLich == DangDienRa`, đã điểm danh, `< endUtc`) $\rightarrow$ tự gắn `[SYS:GV_ROI=now]` để đếm giờ bắt GV quay lại dạy. |
+| **4. Ràng buộc chặn chung** | Cả HS và GV đã điểm danh học (`GioVaoHS != null && GioVaoGV != null`), hoặc đã `HoanThanh`/`DaHuy` | Duyệt trả **`409 Conflict`** | Tuyệt đối không cho duyệt hoàn tiền sai sau khi hai bên đã vào học; `Approve = false` vẫn cho phép dọn các `ChoDuyet` mồ côi khi ca đã tự đóng. | — |
 
 ---
 
 ### NHÓM E — ĐÁNH GIÁ BUỔI HỌC (1–5 SAO)
 
 #### E1. Học sinh gửi đánh giá buổi học 1-1
-- **Hàm chính:** `TutoringService.CreateReviewAsync(int maHoSoHocSinh, CreateReviewRequest request, CancellationToken ct)` (`TutoringService.cs:2845-2986`).
+- **Hàm chính:** `TutoringService.CreateReviewAsync(int maHoSoHocSinh, CreateReviewRequest request, CancellationToken ct)` (`TutoringService.cs:3102-3240`).
   - **Cập nhật Logic:**
     1. Validate `request.SoSao` thuộc `[1, 5]` (`400`).
     2. Ngoài check `HoanThanh`, `GioVaoGiaoVien != null`, `GioVaoHocSinh != null`: kiểm tra thêm `sessionState.StudentAbsent || sessionState.StudentDropped` (`[SYS:HS_ABSENT=1]` hoặc `[SYS:HS_DROPPED=1]`) -> trả **`400 Bad Request`** để chặn học sinh bỏ dở giữa buổi đánh giá giáo viên (`UX-LOGIC-3`).
@@ -457,14 +489,14 @@ flowchart TD
   1. Giáo viên truy cập `/Teacher/Schedule` xem danh sách khung giờ rảnh (đọc `IsPast` so với `UtcNow`) và danh sách môn được phép dạy.
   2. Giáo viên bấm **`+ Mở Ca Dạy Mới`** mở `#addSlotModal`: JS `initScheduleSlotTimeSync()` tự nạp thời gian bắt đầu mặc định (+30 phút giờ VN) và kết thúc (+90 phút). Khi giáo viên đổi `ThoiGianBatDau` (Ngày/Tháng/Năm/Giờ/Phút; riêng `preview` trong `parseInputUtc` trả `null` nếu `year < 1000`), JS tự động đồng bộ `ThoiGianKetThuc = BatDau + durationMs`.
   3. Giáo viên chọn môn học, nhập giá tiền nguyên (**`50.000đ – 100.000.000đ`**, `GiaTien = Math.Truncate(...)`) và bấm lưu (`POST /Teacher/Schedule/Create` $\rightarrow$ `POST api/tutoring/schedule`).
-  4. Backend (`CreateSlotAsync`) khóa `TutoringConcurrencyLocks.GetTeacherLock(maGV)` chống double-submit, chuẩn hóa thời gian VN (UTC+7) sang UTC, kiểm tra quyền giảng dạy (`CanTeachAsync` gồm cả `MonHoc.TrangThai == true`), kiểm tra `ThoiGianBatDau > UtcNow + 10 phút`, thời lượng `30 phút .. 480 phút` (`< 30` hoặc `> 480` báo `400`), và không trùng lịch với các ca `TrangThai != DaHuy` của giáo viên.
+  4. Backend (`CreateSlotAsync`) khóa `TutoringConcurrencyLocks.GetTeacherLock(maGV)` chống double-submit, chuẩn hóa thời gian VN (UTC+7) sang UTC, kiểm tra quyền giảng dạy (`CanTeachAsync` gồm cả `MonHoc.TrangThai == true`), kiểm tra `ThoiGianBatDau > UtcNow + 10 phút`, thời lượng **`45 phút .. 105 phút` (`1 giờ 45 phút`)** (`< 45` hoặc `> 105` báo `400`), và không trùng lịch với các ca `TrangThai != DaHuy && TrangThai != HoanThanh` của giáo viên (các ca đã hoàn thành / đã hủy không chặn mở ca mới).
   5. Hệ thống tạo bản ghi `LichRanhGiaoVien` (`TrangThai = Trong`, khởi tạo `RowVersion`), trả `201 Created`.
   6. **(Sửa ca):** Chỉ hiển thị nút *Sửa* với ca `Trong` còn ở tương lai (`!slot.IsPast`; ca `Trong` đã quá giờ hiện badge `"Đã quá giờ"`). Khi bấm *Sửa* (`PUT api/tutoring/schedule/{id}` kèm `RowVersionBase64` bắt buộc), hệ thống khóa đồng thời `GetTeacherLock(maGV) -> GetSlotLock(id)`, kiểm tra đồng bộ `RowVersion` và các điều kiện như lúc tạo rồi cập nhật.
   7. **(Xóa ca):** Với ca `Trong` chưa có `DatLich`, giáo viên bấm *Xóa* (`DELETE api/tutoring/schedule/{id}`), hệ thống khóa `GetSlotLock(id)` và xóa bản ghi khỏi `LichRanhGiaoViens`.
 - **Dòng sự kiện phụ / Ngoại lệ:**
   - Chưa duyệt hồ sơ / môn dạy hoặc môn học đã bị Admin ẩn (`MonHoc.TrangThai == false`) $\rightarrow$ `403 Forbidden`.
-  - Bắt đầu $\le$ hiện tại + 10 phút, thời lượng `< 30 phút` hoặc `> 480 phút`, hoặc `GiaTien` ngoài `[50.000đ .. 100.000.000đ]` / không nguyên $\rightarrow$ `400 Bad Request`.
-  - Trùng khung giờ với ca khác (`TrangThai != DaHuy`) $\rightarrow$ `409 Conflict`.
+  - Bắt đầu $\le$ hiện tại + 10 phút, thời lượng `< 45 phút` hoặc `> 105 phút`, hoặc `GiaTien` ngoài `[50.000đ .. 100.000.000đ]` / không nguyên $\rightarrow$ `400 Bad Request`.
+  - Trùng khung giờ với ca khác (`TrangThai != DaHuy && TrangThai != HoanThanh`) $\rightarrow$ `409 Conflict`.
   - Khi sửa/xóa ca đã bị học sinh đặt hoặc lệch `RowVersionBase64` $\rightarrow$ `400` / `409 Conflict`.
 - **Hậu điều kiện:** Khung giờ rảnh `Trong` sẵn sàng hiển thị cho học sinh tìm kiếm và đặt lịch (hoặc được cập nhật/xóa sạch).
 
@@ -489,7 +521,7 @@ flowchart TD
 - **Dòng sự kiện chính:**
   1. Học sinh chọn ca rảnh và bấm *Đặt ca này* (`GET /Student/Tutors/Book/{slotId}` $\rightarrow$ `GET api/tutoring/bookings/slot/{slotId}`), Backend (`GetSlotForBookingAsync`) kiểm tra ca `Trong`, `ThoiGianBatDau > UtcNow`, `MonHoc.TrangThai == true` và `CanTeachAsync`, trả thông tin ca kèm `ChinhSachHuy` đang hiệu lực (`SoGioTruocBuoiHoc`, `TiLeHoanTien`).
   2. Học sinh bấm *Xác Nhận Đặt Lịch & Tạm Giữ* (`POST /Student/Tutors/ConfirmBook` kèm `maLichRanh` và `rowVersionBase64` $\rightarrow$ `POST api/tutoring/bookings`).
-  3. Backend (`BookSlotAsync`) khóa `SemaphoreSlim` theo thứ tự cố định **`TutoringConcurrencyLocks.GetStudentLock(maHS) -> TutoringConcurrencyLocks.GetSlotLock(maLichRanh)`**, kiểm tra: học sinh tồn tại, ca tồn tại, không tự đặt ca của chính mình (`student.MaNguoiDung != teacher.MaNguoiDung`), ca còn `Trong` và chưa có `DatLich`, `ThoiGianBatDau > UtcNow`, không trùng giờ với lịch đặt khác của học sinh (`TrangThai != DaHuy`), `MonHoc.TrangThai == true`, `CanTeachAsync == true`, và `RowVersionBase64` hợp lệ & khớp phiên bản hiện tại.
+  3. Backend (`BookSlotAsync`) khóa `SemaphoreSlim` theo thứ tự cố định **`TutoringConcurrencyLocks.GetStudentLock(maHS) -> TutoringConcurrencyLocks.GetSlotLock(maLichRanh)`**, kiểm tra: học sinh tồn tại, ca tồn tại, không tự đặt ca của chính mình (`student.MaNguoiDung != teacher.MaNguoiDung`), ca còn `Trong` và chưa có `DatLich`, `ThoiGianBatDau > UtcNow`, không trùng giờ với lịch đặt khác của học sinh (`TrangThai != DaHuy && TrangThai != HoanThanh`), `MonHoc.TrangThai == true`, `CanTeachAsync == true`, và `RowVersionBase64` hợp lệ & khớp phiên bản hiện tại.
   4. Mở Transaction: cập nhật `LichRanhGiaoVien.TrangThai = DaDat` (kiểm tra `OriginalValue = RowVersion` trên SQL Server), tạo `DatLich` gắn `MaChinhSachHuy` đang hiệu lực và `TrangThai = DaDat`.
   5. Gọi `WalletService.TamGiuTienDatLichAsync` (khóa `ViTien` theo `SemaphoreSlim` trong cùng transaction): trừ `SoDuKhaDung`, cộng `SoDuDongBang`, tạo `KhoanTamGiu(DaGiaiPhong = false)` và `GiaoDichVi(TamGiuDatLich)`.
   6. Sinh `MaPhong = DONET-{MaDatLich}-{6_HEX}`, tạo `PhienHoc1V1(TrangThai = ChuaDienRa, DaHoanThanhNghiemThu = false)`, cập nhật `LinkPhongHoc = "/Classroom/Room/{MaPhienHoc}"`, Commit Transaction.
@@ -503,9 +535,9 @@ flowchart TD
 - **Hậu điều kiện:** `DatLich` được tạo, học phí được tạm giữ an toàn trong `KhoanTamGiu`, `PhienHoc1V1` sẵn sàng.
 
 ### UC20B: Đánh giá chất lượng buổi học 1-1 (1–5 sao)
-- **Tóm tắt:** Học sinh đánh giá 1–5 sao và nhận xét cho buổi học 1-1 đã hoàn thành mà cả giáo viên lẫn học sinh đều tham gia đầy đủ (không vắng mặt đầu giờ và không bỏ ngang giữa buổi quá 15 phút).
+- **Tóm tắt:** Học sinh đánh giá 1–5 sao và nhận xét cho buổi học 1-1 đã hoàn thành bình thường mà cả giáo viên lẫn học sinh đều tham gia đầy đủ (không vắng mặt đầu giờ và không bỏ ngang giữa buổi quá 10 phút).
 - **Tác nhân:** Học sinh (`Authorize(Roles = "HocSinh")`).
-- **Tiền điều kiện:** `DatLich.TrangThai == HoanThanh`, `PhienHoc1V1.GioVaoGiaoVien != null`, **`PhienHoc1V1.GioVaoHocSinh != null`**, học sinh không bị đánh dấu vắng mặt/bỏ dở (`!sessionState.StudentAbsent && !sessionState.StudentDropped`), chưa có bản ghi `DanhGia`.
+- **Tiền điều kiện:** `DatLich.TrangThai == HoanThanh`, `PhienHoc1V1.GioVaoGiaoVien != null`, **`PhienHoc1V1.GioVaoHocSinh != null`**, học sinh không bị đánh dấu vắng mặt/bỏ dở (`!sessionState.StudentAbsent && !sessionState.StudentDropped`, tương ứng **`CoTheDanhGia == true`**), chưa có bản ghi `DanhGia`.
 - **Dòng sự kiện chính:**
   1. Tại tab *Lịch Học 1-1 Của Tôi* (`/Student/Tutors?tab=bookings`), nút *Đánh giá buổi học* chỉ hiển thị khi đã tham gia và không bị `StudentAbsent`/`StudentDropped`; bấm mở `#reviewBookingModal`.
   2. Học sinh chọn từ 1 đến 5 sao (`initReviewModal()`), nhập nhận xét tùy chọn và bấm *Gửi đánh giá* (`POST /Student/Tutors/SubmitReview` $\rightarrow$ `POST api/tutoring/reviews`).
@@ -524,30 +556,30 @@ flowchart TD
 
 | ID | Tên Use Case | Tác nhân chính | Loại |
 | :--- | :--- | :--- | :--- |
-| **UC31.1** | Vào phòng học Live, Phòng Jitsi trực tuyến, Toàn màn hình & KeepAlive (Reload) | Học sinh / Giáo viên | Booking / Live |
-| **UC31.2** | Tạm rời phòng (trước/sau giờ bắt đầu), Vào lại phòng & Đồng bộ Real-time | Học sinh / Giáo viên | Booking / Live |
-| **UC31.3** | Xử lý Đóng tab > 10 phút, Đăng xuất giữa ca & Vắng mặt 15 phút đầu giờ (TH1–3) | Hệ thống (Worker 15s) / Auth | Background / Live |
-| **UC31.4** | Kết thúc & Nghiệm thu buổi học (GV >= 96% hoặc Worker +2h) & Quyết toán hoa hồng động | Giáo viên / Hệ thống / TV5 | Booking / Tài chính |
+| **UC31.1** | Vào phòng học Live, Xem chi tiết đóng ca, Jitsi toàn màn hình & KeepAlive (Reload) | Học sinh / Giáo viên | Booking / Live |
+| **UC31.2** | Tạm rời phòng (10p cho cả 2, trước/sau giờ bắt đầu), Vào lại phòng & Đồng bộ Real-time | Học sinh / Giáo viên | Booking / Live |
+| **UC31.3** | Xử lý Đóng tab > 1 phút, Đăng xuất giữa ca (0s), Vắng mặt 15p đầu giờ (TH1–3) & Cả hai rời phòng | Hệ thống (Worker 15s) / Auth | Background / Live |
+| **UC31.4** | Kết thúc & Nghiệm thu buổi học (GV >= 96% hoặc Worker +2h Safety Net) & Hoa hồng động | Giáo viên / Hệ thống / TV5 | Booking / Tài chính |
 
-### UC31.1: Vào phòng học Live, Phòng Jitsi trực tuyến, Toàn màn hình & KeepAlive (Reload)
-- **Tóm tắt:** Học sinh và giáo viên mở phòng học trực tuyến 1-1 DONET trong cửa sổ thời gian hợp lệ, điểm danh vào lớp, sử dụng phòng học Jitsi nhúng hoặc mở toàn màn hình, đồng thời duy trì phiên khi Reload trình duyệt.
+### UC31.1: Vào phòng học Live, Xem chi tiết đóng ca, Jitsi toàn màn hình & KeepAlive (Reload)
+- **Tóm tắt:** Học sinh và giáo viên mở phòng học trực tuyến 1-1 DONET trong cửa sổ thời gian hợp lệ, điểm danh vào lớp, sử dụng phòng học Jitsi nhúng hoặc mở toàn màn hình, duy trì phiên khi Reload trình duyệt, đồng thời xem được màn hình tóm tắt chi tiết khi ca học đã đóng (kể cả `VangMat`/`DaHuy`/`HoanThanh`).
 - **Tác nhân:** Học sinh, Giáo viên (`Authorize`).
-- **Tiền điều kiện:** Có `PhienHoc1V1` hợp lệ, `DatLich.TrangThai != DaHuy`, không có `YeuCauHuyBuoi == ChoDuyet` làm chặn phía người gửi (riêng Giáo viên vẫn được vào phòng dù Học sinh vừa gửi `YeuCauHuyBuoi == ChoDuyet` — `CRITICAL-3`), thời điểm hiện tại trong `[ThoiGianBatDau - 15 phút, ThoiGianKetThuc + 2 giờ]`.
+- **Tiền điều kiện:** Có `PhienHoc1V1` hợp lệ; với phiên đang diễn ra: `DatLich.TrangThai != DaHuy`, không có `YeuCauHuyBuoi == ChoDuyet` làm chặn phía người gửi (riêng Giáo viên vẫn được vào phòng dù Học sinh vừa gửi `YeuCauHuyBuoi == ChoDuyet` — `CRITICAL-3`), thời điểm hiện tại trong `[ThoiGianBatDau - 15 phút, ThoiGianKetThuc + 2 giờ]`. Riêng phiên đã kết thúc/đóng (`VangMat` / `DaHuy` / `HoanThanh`) luôn mở được ở chế độ **chỉ xem chi tiết đóng ca**.
 - **Dòng sự kiện chính:**
-  1. Người dùng bấm *Vào phòng học* / *Mở phòng học 1-1* (`GET /Classroom/Room/{id}`).
-  2. `ClassroomController.Room` gọi `GET api/tutoring/sessions/{id}`; nếu chưa `DaHoanThanhNghiemThu`, chưa `SelfDaRoiPhong` và `UtcNow >= ThoiGianBatDau - 15 phút`, gọi tiếp `POST api/tutoring/sessions/{id}/join` (`JoinSessionAsync`).
+  1. Người dùng bấm *Vào phòng học* / *Mở phòng học 1-1* / *Xem chi tiết đóng ca* (`GET /Classroom/Room/{id}`).
+  2. `ClassroomController.Room` gọi `GET api/tutoring/sessions/{id}` (`GetSessionByIdAsync`); nếu phiên đã ở trạng thái terminal (`DaHoanThanhNghiemThu`, `TrangThai == VangMat`, hoặc `TrangThaiDatLich == DaHuy`), Controller không gọi `/join` mà trả thẳng chế độ xem chi tiết lịch sử đóng ca kèm 6 nhãn `NhanTrangThaiDong`. Ngược lại, nếu chưa `SelfDaRoiPhong` và `UtcNow >= ThoiGianBatDau - 15 phút`, Controller gọi tiếp `POST api/tutoring/sessions/{id}/join` (`JoinSessionAsync`).
   3. Backend khóa **`TutoringConcurrencyLocks.GetBookingLock(MaDatLich)`**, kiểm tra điều kiện hợp lệ (`allowTeacherJoinDespiteStudentCancel`), xử lý các trạng thái `UNLOAD` hết hạn và kiểm tra vắng mặt 15p đầu giờ; nếu hợp lệ thì ghi `GioVaoHocSinh` / `GioVaoGiaoVien` (lần đầu), ghi nhận nhịp tim **`HS_ALIVE=now` / `GV_ALIVE=now`** (`_ALIVE`), `ThoiGianVaoThucTe ??= now`, chuyển `PhienHoc1V1 = DangDienRa`, `DatLich = DangDienRa`, `LichRanhGiaoVien = DangHoc`, và thông báo đối phương.
-  4. View `StudentRoom.cshtml` / `TeacherRoom.cshtml` (`isActiveInRoom == true`): ẩn nút *"← Quay lại..."*, nhúng khung phòng học Jitsi (`#donetJitsiFrame`), hiển thị nút **`Mở phòng học toàn màn hình`** (`target="_blank"` — được miễn trừ LeaveGuard). Ngược lại nếu `joinFailed` hoặc `DaHuy` / `VangMat`, `TeacherRoom` ẩn Action card & Cancel modal, còn `ClassroomController.Room` xóa mọi khối hành động thừa.
+  4. View `StudentRoom.cshtml` / `TeacherRoom.cshtml` (`isActiveInRoom == true`): ẩn nút *"← Quay lại..."*, nhúng khung phòng học Jitsi (`#donetJitsiFrame`), hiển thị nút **`Mở phòng học toàn màn hình`** (`target="_blank"` — được miễn trừ LeaveGuard). Ngược lại nếu `joinFailed` hoặc `DaHuy` / `VangMat`, `TeacherRoom` & `StudentRoom` chỉ hiện tóm tắt/chi tiết đóng ca (hoặc lỗi) và ẩn toàn bộ action card + Cancel modal thừa.
   5. `tv4-tutoring.js` kích hoạt `initActiveClassroomLeaveGuard()`: gọi `POST /Classroom/KeepAlive/{id}` ngay khi tải trang, gửi thêm **1 nhịp `KeepAlive` dự phòng sau 2.5 giây** (chống race giữa `pagehide` tab cũ với `load` tab mới khi Reload), lặp mỗi 45 giây và khi khôi phục BFCache (`pageshow`).
   6. **(Khi bấm Reload Chrome F5 / Ctrl+R):** `pagehide` gửi `sendBeacon(/Classroom/LeaveBeacon/{id}?mode=unload)` ghi tạm `[SYS:HS_UNLOAD]`/`[SYS:GV_UNLOAD]`. Backend từ chối ghi `UNLOAD` nếu vừa có `_ALIVE <= 2.5 giây` trước đó, và trong 6 giây Grace Window (`MapSession`) đối phương chưa bị báo mất kết nối. Ngay khi trang reload xong, `KeepAlive` xóa sạch tag `UNLOAD` nên phiên học giữ nguyên trạng thái đang trong phòng.
 - **Dòng sự kiện phụ / Ngoại lệ:**
   - Chưa tới `ThoiGianBatDau - 15 phút` $\rightarrow$ hiển thị màn hình chờ mở phòng, JS hẹn tự refresh đúng `openJoinUtc + 2s` (tối đa 2 lần).
-  - Đang có `YeuCauHuyBuoi == ChoDuyet` chặn phía mình (`409`), đã quá `ThoiGianKetThuc + 2 giờ` (`400`), hoặc phiên đã bị chốt vắng mặt (`409`) $\rightarrow$ render màn hình lỗi `JoinFailed` (không bật Jitsi, không gắn LeaveGuard).
+  - Đang có `YeuCauHuyBuoi == ChoDuyet` chặn phía mình (`409`), đã quá `ThoiGianKetThuc + 2 giờ` (`400`), hoặc phiên đã bị chốt vắng mặt (`409` khi gọi `/join`) $\rightarrow$ render màn hình lỗi `JoinFailed` hoặc màn hình chỉ xem tóm tắt (không bật Jitsi, không gắn LeaveGuard).
   - Bấm link `<a>` hoặc submit `<form>` (không có `data-bypass-leave-guard`) trong khi đang ở phòng $\rightarrow$ LeaveGuard chặn lại, gửi `LeaveBeacon?mode=explicit` trước khi chuyển trang.
-- **Hậu điều kiện:** Điểm danh được ghi nhận, phòng học Jitsi hoạt động ổn định, Reload trình duyệt không gây rời phòng oan.
+- **Hậu điều kiện:** Điểm danh được ghi nhận, phòng học Jitsi hoạt động ổn định, Reload trình duyệt không gây rời phòng oan, và người dùng luôn tra cứu lại được lý do đóng ca từ link *Xem chi tiết đóng ca*.
 
-### UC31.2: Tạm rời phòng (trước/sau giờ bắt đầu), Vào lại phòng & Đồng bộ Real-time
-- **Tóm tắt:** Áp dụng quy tắc **Quyết định #2**: nếu rời phòng **trước giờ bắt đầu (`< ThoiGianBatDau`)**, trạng thái `'đã điểm danh'` lập tức bị thu hồi (phải có mặt liên tục qua mốc bắt đầu mới giữ điểm danh); nếu rời phòng **từ giờ bắt đầu trở đi (`>= ThoiGianBatDau`)**, người dùng vẫn giữ mốc điểm danh ban đầu và có giới hạn tạm rời (15 phút với HS, 30 phút với GV); mọi thay đổi trạng thái (kể cả khi phát sinh/xử lý yêu cầu hủy `hasCancel`/`cancelStatus`) được đồng bộ real-time sang màn hình đối phương.
+### UC31.2: Tạm rời phòng (10p cho cả 2, trước/sau giờ bắt đầu), Vào lại phòng & Đồng bộ Real-time
+- **Tóm tắt:** Áp dụng quy tắc **Quyết định #2**: nếu rời phòng **trước giờ bắt đầu (`< ThoiGianBatDau`)**, trạng thái `'đã điểm danh'` lập tức bị thu hồi (phải có mặt liên tục qua mốc bắt đầu mới giữ điểm danh); nếu rời phòng **từ giờ bắt đầu trở đi (`>= ThoiGianBatDau`)** và chưa đạt `96%`, người dùng giữ mốc điểm danh ban đầu và có **giới hạn tạm rời đồng nhất là 10 phút cho cả HS và GV**; mọi thay đổi trạng thái (bao gồm `hasCancel`/`cancelStatus`/`NhanTrangThaiDong`) được đồng bộ real-time sang màn hình đối phương.
 - **Tác nhân:** Học sinh, Giáo viên.
 - **Tiền điều kiện:** Người dùng đã điểm danh vào phòng (`GioVaoHocSinh != null` hoặc `GioVaoGiaoVien != null`), buổi học chưa hoàn thành và chưa bị hủy.
 - **Dòng sự kiện chính:**
@@ -555,49 +587,52 @@ flowchart TD
   2. Backend (`LeaveSessionAsync`) khóa `GetBookingLock(MaDatLich)`:
      - **Nếu đã quá `ThoiGianKetThuc` (`UX-LOGIC-1`):** Bỏ qua, không phạt rời phòng khi đã hết giờ học.
      - **Nếu đang ở phòng chờ `< ThoiGianBatDau` (Quyết định #2):** Thu hồi `GioVaoHocSinh = null` (hoặc `GioVaoGiaoVien = null`), xóa tag `ROI`/`UNLOAD`/`ABSENT`/`ALIVE`, nếu cả 2 phía cùng `GioVao == null` thì hoàn nguyên trạng thái `PhienHoc1V1 = ChuaDienRa`, `DatLich = DaDat`, `LichRanhGiaoVien = DaDat`; gửi `SafeNotifyAsync` cho đối phương; đồng thời `ClassroomController.Leave` redirect ra danh sách lớp kèm thông báo đã rời phòng chờ (cần vào lại trước giờ học để giữ điểm danh).
-     - **Nếu `>= ThoiGianBatDau`:** Riêng Giáo viên rời từ mốc **>= 96% thời lượng (`CRITICAL-1`)** được miễn phạt (`ROI = null`, giữ nguyên có mặt). Các trường hợp còn lại giữ nguyên `GioVao`, ghi `[SYS:HS_ROI=now]` hoặc `[SYS:GV_ROI=now]`, xóa tag `UNLOAD`/`ALIVE` và gửi `SafeNotifyAsync` cho đối phương.
-  3. Với trường hợp tạm rời `>= ThoiGianBatDau`, màn hình người rời chuyển sang giao diện Vàng hiển thị đồng hồ đếm ngược 1 giây (`15:00` cho HS, `30:00` cho GV) và nút *Vào lại phòng*.
-  4. Màn hình đối phương nhận sự kiện SSE `donet:notification-refresh` (từ SignalR `NotificationHub` $\rightarrow$ `NotificationStreamController`) kết hợp polling 4 giây `GET /Classroom/Status/{id}`: tự động cập nhật badge sang `"Tạm rời phòng"`, bật `#partnerLiveStatusBanner` + bộ đếm ngược 1 giây, hoặc tự `reload()` nếu phát hiện thay đổi `hasCancel`/`cancelStatus`/`SelfDaRoiPhong`.
-  5. Khi người rời bấm *Vào lại phòng* (`POST /Classroom/Rejoin` $\rightarrow$ `POST api/tutoring/sessions/{id}/join`), Backend xóa tag `ROI`/`UNLOAD`/`ABSENT`, ghi lại `_ALIVE=now`, gửi `SafeNotifyAsync` báo đã quay lại, và màn hình đối phương tự động cập nhật lại bình thường.
+     - **Nếu `>= ThoiGianBatDau`:** Nếu người rời (dù **GV hay HS**) đã đạt mốc **>= 96% thời lượng** $\rightarrow$ **miễn phạt đối xứng** (`ROI = null`, giữ nguyên có mặt). Các trường hợp `< 96%` giữ nguyên `GioVao`, ghi `[SYS:HS_ROI=now]` hoặc `[SYS:GV_ROI=now]`, xóa tag `UNLOAD`/`ALIVE` và gửi `SafeNotifyAsync` cho đối phương.
+  3. Với trường hợp tạm rời `>= ThoiGianBatDau` (`< 96%`), màn hình người rời chuyển sang giao diện Vàng hiển thị đồng hồ đếm ngược 1 giây (**`10:00` cho cả HS và GV**) và nút *Vào lại phòng*.
+  4. Màn hình đối phương nhận sự kiện SSE `donet:notification-refresh` (từ SignalR `NotificationHub` $\rightarrow$ `NotificationStreamController`) kết hợp polling 4 giây `GET /Classroom/Status/{id}`: tự động cập nhật badge sang `"Tạm rời phòng"`, bật `#partnerLiveStatusBanner` + bộ đếm ngược 1 giây, hoặc tự `reload()` nếu phát hiện thay đổi `hasCancel`/`cancelStatus`/`SelfDaRoiPhong` hoặc chuyển sang trạng thái đóng.
+  5. Khi người rời bấm *Vào lại phòng* (`POST /Classroom/Rejoin` $\rightarrow$ `POST api/tutoring/sessions/{id}/join`), Backend kiểm tra `EvaluateLeaveSettlementCandidate`: nếu chưa quá hạn phạt -> xóa tag `ROI`/`UNLOAD`/`ABSENT`, ghi lại `_ALIVE=now`, gửi `SafeNotifyAsync` báo đã quay lại, và màn hình đối phương tự động cập nhật lại bình thường.
 - **Dòng sự kiện phụ / Ngoại lệ:**
-  - Học sinh bấm vào lại sau khi đã bỏ dở quá 15 phút tính từ **`Max(hsLeftUtc, ThoiGianBatDau)` (`CRITICAL-2`)** ở mốc `now >= ThoiGianBatDau + 15 phút` (và GV đang có mặt): Backend gọi `CompleteSessionInternalAsync(..., markStudentDropped: true)` chốt hoàn thành + gắn `[SYS:HS_DROPPED=1]` (chặn đánh giá sau này) & trả `409 Conflict`.
-  - Giáo viên bấm vào lại khi đã rời quá 30 phút từ `< 96% thời lượng`, rời trước `ThoiGianKetThuc`, và **Học sinh không rời phòng sớm hơn (`HIGH-2`)**: Backend gọi `AutoRefundTeacherLeaveViolationInternalAsync` chốt vi phạm hoàn tiền (100% hoặc 60%) & trả `409 Conflict`.
+  - **Cả 2 cùng rời quá 10 phút tính từ người rời trước (`BothLeft`):** Khi người vào lại quay trở lại sau mốc 10 phút kể từ người rời trước mà trước đó người còn lại cũng đã rời và chưa quay lại $\rightarrow$ Backend gọi `AutoCloseBothLeftViolationInternalAsync` (hủy ca, hoàn 100% học phí về ví HS, `VangMat`) & trả `409 Conflict`.
+  - **HS rời đơn phương quá 10 phút** (GV vẫn chờ ở lại, tính từ **`Max(hsLeftUtc, ThoiGianBatDau)`** ở mốc `now >= ThoiGianBatDau + 10 phút`, `< 96%`): Backend gọi `CompleteSessionInternalAsync(..., markStudentDropped: true)` chốt hoàn thành + gắn `[SYS:HS_DROPPED=1]` (chặn đánh giá sau này) & trả `409 Conflict`.
+  - **GV rời đơn phương quá 10 phút** (HS vẫn chờ ở lại, rời `< 96%` và `< ThoiGianKetThuc`): Backend gọi `AutoRefundTeacherLeaveViolationInternalAsync` chốt vi phạm hoàn tiền (**100%** nếu rời `< 50%` thời lượng; **85%** cho HS + **15%** còn lại chia GV & Sàn nếu rời `>= 50%` thời lượng) & trả `409 Conflict`.
 - **Hậu điều kiện:** Trạng thái rời/vào lại và quy tắc điểm danh trước/sau giờ bắt đầu được ghi nhận nhất quán, đồng bộ real-time cho cả 2 phía.
 
-### UC31.3: Xử lý Đóng tab > 10 phút, Đăng xuất giữa ca & Vắng mặt 15 phút đầu giờ (TH1–3)
-- **Tóm tắt:** Hệ thống tự động phát hiện và xử lý đóng trình duyệt không quay lại quá 10 phút, đăng xuất tài khoản giữa ca học, thu hồi điểm danh phòng chờ `< ThoiGianBatDau`, vắng mặt sau 15 phút đầu giờ và rời phòng quá hạn.
+### UC31.3: Xử lý Đóng tab > 1 phút, Đăng xuất giữa ca (0s), Vắng mặt 15 phút đầu giờ (TH1–3) & Cả hai rời phòng
+- **Tóm tắt:** Hệ thống tự động phát hiện và xử lý đóng trình duyệt không quay lại quá **1 phút** (`UnloadConfirmationMinutes = 1`), đăng xuất tài khoản giữa ca học (**0 giây**), thu hồi điểm danh phòng chờ `< ThoiGianBatDau`, vắng mặt sau 15 phút đầu giờ và rời phòng quá 10 phút (đơn phương hoặc cả hai cùng rời).
 - **Tác nhân:** Hệ thống (`SessionAutoCompletionService` chạy mỗi 15 giây; `AuthController.Logout`).
 - **Tiền điều kiện:** Phiên học chưa hoàn thành nghiệm thu, không ở trạng thái hủy và không có yêu cầu hủy `ChoDuyet`.
 - **Dòng sự kiện chính:**
   1. **Đóng trình duyệt (`TryPromoteExpiredUnloadAsync` & `Pass 0`):** Khi tồn tại `UNLOAD` từ `pagehide`:
-     - Nếu `UnloadUtc >= ThoiGianKetThuc` (`UX-LOGIC-1`) hoặc là GV rời ở `>= 96% thời lượng` (`CRITICAL-1`): chỉ xóa `UNLOAD` (không phạt).
-     - Nếu **`UnloadUtc < ThoiGianBatDau` (Quyết định #2)**: ngay khi đạt `>= ThoiGianBatDau + 6 giây` hoặc đã đóng tab quá 10 phút (`>= 10m`), Backend **thu hồi `GioVao = null`** & hoàn nguyên trạng thái `ChuaDienRa`/`DaDat` nếu cả 2 trống (coi như rời phòng chờ trước giờ bắt đầu).
-     - Nếu `ThoiGianBatDau <= UnloadUtc < ThoiGianKetThuc` và quá 10 phút chưa có `KeepAlive`: Backend promote `UNLOAD` thành `ABSENT` + `LeaveUtc = UnloadUtc` và thông báo đối phương kèm **số phút đếm ngược còn lại thực tế (`UX-LOGIC-2`)** (`hsRemainMinutes` 1..15 / `gvRemainMinutes` 1..30).
-  2. **Đăng xuất giữa ca (`HandleUserLoggedOutAsync`):** Khi user bấm Đăng xuất (`_Layout.cshtml` có `data-bypass-leave-guard="true"`), `AuthController.Logout` quét các phiên đang diễn ra (`ThoiGianBatDau <= now + 15m` và `ThoiGianKetThuc > now`) mà user đã vào hoặc có `UNLOAD`: nếu đang `< ThoiGianBatDau` thì thu hồi `GioVao = null` + hoàn nguyên trạng thái nếu trống; nếu `>= ThoiGianBatDau` (và GV chưa đạt 96%) thì đánh dấu ngay `ABSENT` + `LeaveUtc = now` và thông báo đối phương.
+     - Nếu `UnloadUtc >= ThoiGianKetThuc` (`UX-LOGIC-1`) hoặc đã đạt `UnloadUtc >= GetRequiredCompletionUtc` (`>= 96%` thời lượng — miễn phạt đối xứng cho cả **GV và HS**): chỉ xóa `UNLOAD` (không phạt).
+     - Nếu **`UnloadUtc < ThoiGianBatDau` (Quyết định #2)**: ngay khi đạt `>= ThoiGianBatDau + 6 giây` hoặc đã đóng tab quá **1 phút** (`>= 1m`), Backend **thu hồi `GioVao = null`** & hoàn nguyên trạng thái `ChuaDienRa`/`DaDat` nếu cả 2 trống (coi như rời phòng chờ trước giờ bắt đầu).
+     - Nếu `ThoiGianBatDau <= UnloadUtc < requiredAt` và quá **1 phút** chưa có `KeepAlive`: Backend promote `UNLOAD` thành `ABSENT=1` + `LeaveUtc = UnloadUtc` (bắt đầu tính bộ đếm **10 phút**) và thông báo đối phương kèm **số phút đếm ngược còn lại thực tế (`UX-LOGIC-2`)** (`hsRemainMinutes` / `gvRemainMinutes` trong `1..10`).
+  2. **Đăng xuất giữa ca (`HandleUserLoggedOutAsync`):** Khi user bấm Đăng xuất (`_Layout.cshtml` có `data-bypass-leave-guard="true"`), `AuthController.Logout` quét các phiên đang diễn ra (`ThoiGianBatDau <= now + 15m` và `ThoiGianKetThuc > now`) mà user đã vào hoặc có `UNLOAD`: nếu đang `< ThoiGianBatDau` thì thu hồi `GioVao = null` + hoàn nguyên trạng thái nếu trống; nếu `>= ThoiGianBatDau` (và chưa đạt 96% cho cả GV/HS) thì kích hoạt ngay (**0 giây**) `ABSENT=1` + `LeaveUtc = now` (bắt đầu tính bộ đếm **10 phút**) và thông báo đối phương.
   3. **Vắng mặt sau 15 phút đầu giờ (`EvaluateInitial15MinNoShowForSessionAsync` / `Pass 1` tại `now >= ThoiGianBatDau + 15m`):**
      - Trước hết dọn sạch mọi `UNLOAD` còn sót có `UnloadUtc < ThoiGianBatDau` (thu hồi `GioVao = null`).
      - Nếu cả 2 có mặt và chưa bị `ABSENT`: gắn `[SYS:STARTED_OK=1]`.
      - **TH1 (HS có mặt, GV vắng):** `AutoRefundNoShowSessionInternalAsync(bothAbsent: false)` tạo `YeuCauHuyBuoi(DaDuyet, 100%)`, hoàn 100% học phí về ví HS (ghi chú `[DatLich:#...] [YeuCauHuy:#...]`), đặt `PhienHoc = VangMat`, `DatLich = DaHuy`, `LichRanh = DaHuy`.
-     - **TH2 (GV có mặt, HS vắng):** `CompleteSessionInternalAsync` quyết toán chia tiền cho GV & Sàn theo `ChinhSachHoaHong`, đặt `PhienHoc = DaHoanThanh`, `DatLich = HoanThanh`.
+     - **TH2 (GV có mặt, HS vắng):** `CompleteSessionInternalAsync` quyết toán chia tiền cho GV & Sàn theo `ChinhSachHoaHong`, đặt `PhienHoc = DaHoanThanh`, `DatLich = HoanThanh` (HS bị `HS_ABSENT=1`, cấm đánh giá sao).
      - **TH3 (Cả 2 cùng vắng):** `AutoRefundNoShowSessionInternalAsync(bothAbsent: true)` hoàn 100% học phí cho HS với lý do cả hai bên không vào phòng đúng giờ.
-  4. **Rời phòng quá hạn:**
-     - **HS rời >= 15p (`Pass 1B`):** Chỉ tính từ mốc `Max(hsLeftUtc, ThoiGianBatDau)` ở `now >= ThoiGianBatDau + 15m` (`CRITICAL-2`) khi GV có mặt; tự động gọi `CompleteSessionInternalAsync(..., markStudentDropped: true)` chốt ca, gắn `[SYS:HS_DROPPED=1]` & chia tiền cho GV.
-     - **GV rời >= 30p (`Pass 1A`):** Chỉ áp dụng khi GV rời trước **96% thời lượng (`CRITICAL-1`)**, trước `ThoiGianKetThuc` và **HS không rời sớm hơn GV (`HIGH-2`)**; nếu rời **trước 50% thời lượng** $\rightarrow$ hoàn **100%** cho HS; nếu rời **từ 50% thời lượng trở đi** $\rightarrow$ hoàn **60%** cho HS và tất toán **40% còn lại** cho GV & Sàn theo `ChinhSachHoaHong`.
+  4. **Rời phòng quá hạn 10 phút (`EvaluateLeaveSettlementCandidate` / `Pass 1A–1B`):**
+     - **Cả 2 cùng rời phòng (`BothLeft`):** Nếu 1 bên rời trước (`< 96%`) và bên còn lại cũng rời trước khi hết 10 phút của người thứ nhất, rồi tới hết **10 phút tính từ người rời trước** mà cả hai vẫn vắng $\rightarrow$ `AutoCloseBothLeftViolationInternalAsync` đóng ca, hoàn **100%** học phí về ví HS (`VangMat`/`DaHuy`).
+     - **HS rời đơn phương >= 10p (`Pass 1B`):** Khi GV vẫn ở lại chờ, tính từ `Max(hsLeftUtc, ThoiGianBatDau)` ở `now >= ThoiGianBatDau + 10p` (`< 96%`); tự động gọi `CompleteSessionInternalAsync(..., markStudentDropped: true)` chốt ca, gắn `[SYS:HS_DROPPED=1]` & chia tiền cho GV.
+     - **GV rời đơn phương >= 10p (`Pass 1A`):** Khi HS vẫn ở lại chờ, GV rời trước **96% thời lượng** và trước `ThoiGianKetThuc`; nếu rời **trước 50% thời lượng** $\rightarrow$ hoàn **100%** cho HS; nếu rời **từ đủ 50% thời lượng trở đi** (`>= 50%` và `< 96%`) $\rightarrow$ hoàn **85%** cho HS và tất toán **15% còn lại** (trước phí nền tảng) cho GV & Sàn theo `ChinhSachHoaHong`.
 - **Dòng sự kiện phụ / Ngoại lệ:**
-  - GV vừa Rejoin đúng lúc Pass 1A chạy $\rightarrow$ hàm `AutoRefundTeacherLeaveViolationInternalAsync` khóa `GetBookingLock` và tái kiểm tra `ParseTeacherLeaveTime` sau khi load DB để hủy thao tác phạt.
+  - GV hoặc HS vừa Rejoin đúng lúc Pass 1A/1B chạy $\rightarrow$ hàm chốt khóa `GetBookingLock` và tái kiểm tra `EvaluateLeaveSettlementCandidate` sau khi load DB để hủy thao tác phạt nếu người rời đã quay lại kịp.
 - **Hậu điều kiện:** Quyền lợi tài chính của học sinh và giáo viên được xử lý công bằng, chống lợi dụng điểm danh phòng chờ và bảo toàn tính nhất quán dưới khóa đồng thời `GetBookingLock`.
 
 ### UC31.4: Kết thúc & Nghiệm thu buổi học & Quyết toán hoa hồng động
-- **Tóm tắt:** Giáo viên xác nhận hoàn thành khi đạt tối thiểu 96% thời lượng theo helper chuẩn hóa `GetRequiredCompletionUtc` (hoặc Worker tự động xử lý ở mốc quá hạn +2 giờ), giải phóng `KhoanTamGiu` và chia doanh thu theo `ChinhSachHoaHong` hiện hành.
+- **Tóm tắt:** Giáo viên xác nhận hoàn thành khi đạt tối thiểu 96% thời lượng theo helper chuẩn hóa `GetRequiredCompletionUtc` (hoặc Worker tự động xử lý ở mốc quá hạn +2 giờ sau khi kiểm tra lưới an toàn `EvaluateLeaveSettlementCandidate`), giải phóng `KhoanTamGiu` và chia doanh thu theo `ChinhSachHoaHong` hiện hành.
 - **Tác nhân:** Giáo viên, Admin, Hệ thống (`SessionAutoCompletionService` Pass 2).
 - **Tiền điều kiện:** Buổi học chưa hủy, không có yêu cầu hủy `ChoDuyet`, chưa nghiệm thu, đã đến `ThoiGianBatDau`. Nếu do GV bấm: phải có `GioVaoGiaoVien != null`, không ở trạng thái tạm rời phòng, và thời điểm hiện tại `>= GetRequiredCompletionUtc(slot)` (`ThoiGianBatDau + 96% * duration`).
 - **Dòng sự kiện chính:**
   1. GV bấm *Kết thúc buổi dạy — Đóng ca & Nhận tiền* (`POST /Classroom/Complete` hoặc `/Teacher/Classrooms/Complete`), hoặc Worker Pass 2 quét phiên quá `ThoiGianKetThuc + 2 giờ` có `teacherPresent == true`.
-  2. Backend khóa **`TutoringConcurrencyLocks.GetBookingLock(MaDatLich)`**, mở Transaction: gọi **trước** `WalletService.QuyetToanBuoiHocAsync(MaDatLich)`.
-  3. `WalletService` khóa 2 ví (`Min/Max MaViTien`), đọc `ChinhSachHoaHong` hiệu lực (`HieuLuc && NgayApDung <= now && (HieuLucDen == null || HieuLucDen > now)`), tính `tienSan = Round(SoTien * TiLeSanNhan)`, `tienGiaoVien = SoTien - tienSan`.
-  4. Giải phóng `KhoanTamGiu` (`DaGiaiPhong = true`, `studentWallet.SoDuDongBang -= SoTien`), ghi `PhanChiaDoanhThu`, cộng `teacherWallet.SoDuKhaDung += tienGiaoVien` và ghi `GiaoDichVi(QuyetToanDoanhThu)`.
-  5. `CompleteSessionInternalAsync` cập nhật `PhienHoc1V1` (`DaHoanThanhNghiemThu = true`, `TrangThai = DaHoanThanh`, `KetThucThucTe = now`, xóa tag `[SYS:...]` nhưng **bảo toàn `HS_ABSENT=1` và bổ sung `HS_DROPPED=1` nếu có**), `DatLich = HoanThanh`, `LichRanhGiaoVien = HoanThanh`, Commit Transaction.
-  6. Gửi thông báo cho HS (mời đánh giá nếu không bị `HS_ABSENT`/`HS_DROPPED`) và GV (nhận tiền); SSE kích hoạt `refreshDonetWallet()` trên Navbar.
+  2. Riêng trên nhánh **Pass 2 (`+2 giờ`)**, Worker gọi trước **`EvaluateLeaveSettlementCandidate`** để bảo đảm nếu ca từng rơi vào `BothLeft` hoặc GV/HS rời quá 10 phút chưa chốt thì sẽ quyết toán đúng theo vi phạm thay vì tự hoàn thành nhầm.
+  3. Backend khóa **`TutoringConcurrencyLocks.GetBookingLock(MaDatLich)`**, mở Transaction: gọi **trước** `WalletService.QuyetToanBuoiHocAsync(MaDatLich)`.
+  4. `WalletService` khóa 2 ví (`Min/Max MaViTien`), đọc `ChinhSachHoaHong` hiệu lực (`HieuLuc && NgayApDung <= now && (HieuLucDen == null || HieuLucDen > now)`), tính `tienSan = Round(SoTien * TiLeSanNhan)`, `tienGiaoVien = SoTien - tienSan`.
+  5. Giải phóng `KhoanTamGiu` (`DaGiaiPhong = true`, `studentWallet.SoDuDongBang -= SoTien`), ghi `PhanChiaDoanhThu`, cộng `teacherWallet.SoDuKhaDung += tienGiaoVien` và ghi `GiaoDichVi(QuyetToanDoanhThu)`.
+  6. `CompleteSessionInternalAsync` cập nhật `PhienHoc1V1` (`DaHoanThanhNghiemThu = true`, `TrangThai = DaHoanThanh`, `KetThucThucTe = now`, xóa tag `[SYS:...]` nhưng **bảo toàn `HS_ABSENT=1` và bổ sung `HS_DROPPED=1` nếu có**), `DatLich = HoanThanh`, `LichRanhGiaoVien = HoanThanh`, Commit Transaction.
+  7. Gửi thông báo cho HS (mời đánh giá nếu không bị `HS_ABSENT`/`HS_DROPPED`) và GV (nhận tiền); SSE kích hoạt `refreshDonetWallet()` trên Navbar.
 - **Dòng sự kiện phụ / Ngoại lệ:**
   - Học sinh gọi `/complete` $\rightarrow$ `403 Forbidden`.
   - GV chưa đạt `GetRequiredCompletionUtc` (96% thời lượng), chưa vào phòng, hoặc đang tạm rời phòng $\rightarrow$ `400 Bad Request`.
@@ -645,7 +680,7 @@ flowchart TD
        - Nếu `SoTienDuocHoan > 0`: gọi `HoanTienHuyLichAsync` hoàn 100% cho HS (nếu bằng giá gốc) hoặc hoàn một phần cho HS + tạo `PhanChiaDoanhThu` & trả phần còn lại (**trước phí nền tảng**) cho GV và Sàn theo `ChinhSachHoaHong` (nếu `0 < SoTienDuocHoan < GiaTien`).
        - Nếu `SoTienDuocHoan == 0`: gọi `QuyetToanBuoiHocAsync` chia tiền GV & Sàn và tạo bản ghi `HoanTien(SoTienHoan = 0)`.
      - Cập nhật `YeuCauHuyBuoi = DaDuyet`, `DatLich = DaHuy`, `LichRanhGiaoVien = DaHuy`, `PhienHoc1V1 = VangMat`, Commit và gửi thông báo (ngoài lock) cho HS & GV.
-  4. **Nhánh Từ chối (`Approve = false`):** Cho phép xử lý cả các yêu cầu mồ côi khi buổi học đã đóng `HoanThanh`/`DaHuy`; nếu là từ chối yêu cầu hủy giữa buổi của **Giáo viên** (`DatLich == DangDienRa` và `now < endUtc`), tự động ghi `[SYS:GV_ROI=now]` để đồng bộ trạng thái rời phòng (`CRITICAL-3`); cập nhật `YeuCauHuyBuoi = TuChoi`, giữ nguyên `DatLich`/`KhoanTamGiu`, gửi thông báo ngoài lock cho người gửi.
+  4. **Nhánh Từ chối (`Approve = false`):** Cho phép xử lý cả các yêu cầu mồ côi khi buổi học đã đóng `HoanThanh`/`DaHuy`; nếu là từ chối yêu cầu hủy giữa buổi của **Giáo viên** (`DatLich == DangDienRa` và `now < endUtc`), tự động ghi `[SYS:GV_ROI=now]` để đồng bộ trạng thái rời phòng và bắt đầu đếm **10 phút** (`CRITICAL-3`); cập nhật `YeuCauHuyBuoi = TuChoi`, giữ nguyên `DatLich`/`KhoanTamGiu`, gửi thông báo ngoài lock cho người gửi.
 - **Dòng sự kiện phụ / Ngoại lệ:** Yêu cầu đã xử lý trước đó hoặc hai bên đã điểm danh học (khi duyệt) $\rightarrow$ `409 Conflict`. Lỗi ví $\rightarrow$ Rollback, `400 Bad Request`.
 - **Hậu điều kiện:** Dòng tiền tạm giữ được giải phóng đúng quy định, trạng thái lịch/phòng đồng bộ và không còn yêu cầu `ChoDuyet` bị treo.
 
